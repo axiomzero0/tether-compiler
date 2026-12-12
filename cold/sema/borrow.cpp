@@ -423,6 +423,75 @@ auto find_struct(BorrowState& state, std::uint32_t name_id) noexcept -> StructEn
 // CEP:COST: O(type expression size), memoized per TypeExpr node.
 // CEP:EVIDENCE: shape-driven accept and reject cases of tests/unit/sema/borrow_test.cpp.
 // CEP:ID: BORROW-102
+// CEP:WHAT: Builds the borrow shape of a checked sema type (method targets).
+// CEP:WHY: Self receivers have no written TypeExpr, so the receiver slot must
+// be classified from the impl target the type checker resolved (TTH-014 impls).
+// CEP:STATUS: complete
+// CEP:FAILURE: returns kNoShape for unknown kinds and depth overflow.
+// CEP:ASSUMES: the type came from the checked model, so name ids resolve.
+// CEP:COST: O(shape store) dedup plus O(type size).
+// CEP:EVIDENCE: impl-method borrow cases.
+// CEP:ID: BORROW-220
+auto shape_of_sema_type(BorrowState& state, const sema::Type& type, std::uint32_t depth) noexcept -> std::int32_t {
+    if (depth > kMaxShapeDepth) {
+        return kNoShape;
+    }
+    for (std::size_t index = 0U; index < state.shape_store.size(); index += 1U) {
+        if (state.shape_store[index].sema_source == &type) {
+            return static_cast<std::int32_t>(index);
+        }
+    }
+    Shape shape{};
+    shape.sema_source = &type;
+    switch (type.kind) {
+    case sema::TypeKind::bool_:
+    case sema::TypeKind::char_:
+    case sema::TypeKind::i8:
+    case sema::TypeKind::i16:
+    case sema::TypeKind::i32:
+    case sema::TypeKind::i64:
+    case sema::TypeKind::isize:
+    case sema::TypeKind::u8:
+    case sema::TypeKind::u16:
+    case sema::TypeKind::u32:
+    case sema::TypeKind::u64:
+    case sema::TypeKind::usize:
+        shape.kind = kShInt;
+        break;
+    case sema::TypeKind::f32:
+    case sema::TypeKind::f64:
+        shape.kind = kShFloat;
+        break;
+    case sema::TypeKind::raw_ptr:
+    case sema::TypeKind::fn_ptr:
+        shape.kind = kShRawPtr;
+        break;
+    case sema::TypeKind::ref_shared:
+    case sema::TypeKind::ref_mut:
+        shape.kind = type.is_mut ? kShRefMut : kShRefShared;
+        shape.ref_mut = type.is_mut;
+        shape.elem = type.element != nullptr ? shape_of_sema_type(state, *type.element, depth + 1U) : kNoShape;
+        break;
+    case sema::TypeKind::struct_:
+        shape.kind = kShStruct;
+        shape.name_id = type.name_id;
+        break;
+    case sema::TypeKind::enum_:
+        shape.kind = kShEnum;
+        shape.name_id = type.name_id;
+        break;
+    case sema::TypeKind::union_:
+        shape.kind = kShStruct;
+        shape.name_id = type.name_id;
+        break;
+    default:
+        shape.kind = kShError;
+        break;
+    }
+    state.shape_store.push_back(shape);
+    return static_cast<std::int32_t>(state.shape_store.size() - 1U);
+}
+
 auto shape_of_type(BorrowState& state, const ast::TypeExpr* type, std::uint32_t depth) noexcept -> std::int32_t {
     if (type == nullptr || depth > kMaxShapeDepth) {
         return kNoShape;

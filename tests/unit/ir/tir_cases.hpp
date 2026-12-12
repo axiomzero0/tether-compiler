@@ -88,5 +88,7 @@ auto case_match_decision_chain() -> void;
 auto case_param_value_binding() -> void;
 auto case_deterministic_rebuild() -> void;
 auto case_all_blocks_terminated() -> void;
+auto case_enum_variant_match_chain() -> void;
+auto case_impl_method_call_receiver() -> void;
 
 } // namespace tether::ir_test::tir

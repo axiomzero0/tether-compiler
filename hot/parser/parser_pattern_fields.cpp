@@ -134,9 +134,12 @@ auto Parser::parse_pattern_endpoint() noexcept -> Pattern* {
         std::uint32_t path_id = current_.text_id;
         pattern = make_node<Pattern>(NodeKind::pattern_path, current_.range);
         advance();
+        // Flat 0.1 name space (TTH-002-OQ-001): qualified endpoints keep
+        // their last segment as the resolved name, matching how variant
+        // patterns resolve in parse_pattern.
         while (current_.kind == TokenKind::double_colon && peek().kind == TokenKind::identifier) {
             advance();
-            path_id = make_joined_id(path_id, expect_identifier(DiagId::parse_invalid_pattern));
+            path_id = expect_identifier(DiagId::parse_invalid_pattern);
         }
         if (pattern != nullptr) {
             pattern->name_id = path_id;

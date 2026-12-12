@@ -46,6 +46,10 @@ constexpr std::size_t k_verdicts_prefix_len = 22U;
 // Minimum program arena reservation; scales with the total source length.
 constexpr std::size_t k_min_program_arena_bytes = 1U << 24U;
 
+// Cap on tokens a single source may produce before the lex stop treats the
+// stream as divergent; a real program of k_max_source_bytes cannot reach it.
+constexpr std::size_t k_max_lex_stop_tokens = 1U << 26U;
+
 // CEP:WHAT: Bridges interned identifier ids to text through the parser-owned interner.
 // CEP:WHY: TIR construction and emission need stable symbol names; the interner is the single text authority.
 // CEP:STATUS: complete
@@ -93,6 +97,34 @@ struct SourceBuffer {
     std::string text;
 };
 
+// CEP:WHAT: Tokenizes every compilation unit to end_of_file over the shared arena and interner.
+// CEP:WHY: The parser pulls tokens on demand, so a lex stop needs its own complete pass; every unit must be scanned so lex errors in later files surface (TTH-002 section 15 stage boundary).
+// CEP:STATUS: complete
+// CEP:FAILURE: returns capacity when the token stream exceeds the lex-stop cap; lex diagnostics flow through the shared sink.
+// CEP:ASSUMES: the arena and interner are reserved; file ids are the unit positions.
+// CEP:COST: O(total source bytes) in one pass per unit.
+// CEP:EVIDENCE: the --stop-after=lex conformance rows.
+// CEP:ID: DRIVER-107
+auto lex_sources(const std::vector<SourceBuffer>& sources, core::BumpArena& arena,
+                 lexer::Interner& interner, core::DiagSink& diagnostics) noexcept -> ExitCode {
+    for (std::size_t index = 0; index < sources.size(); index += 1U) {
+        lexer::Lexer lexer(sources[index].text, arena, interner, diagnostics,
+                           static_cast<std::uint32_t>(index));
+        std::size_t tokens = 0U;
+        for (;;) {
+            const lexer::Token token = lexer.next(arena);
+            if (token.kind == lexer::TokenKind::end_of_file) {
+                break;
+            }
+            tokens += 1U;
+            if (tokens > k_max_lex_stop_tokens) {
+                return ExitCode::capacity;
+            }
+        }
+    }
+    return diagnostics.error_count() == 0U ? ExitCode::success : ExitCode::diagnostics;
+}
+
 // CEP:WHAT: Runs the full pipeline over the program's compilation units with one shared arena, one shared interner, and one diagnostic sink.
 // CEP:WHY: Every entry point (file run, in-memory run, tests) shares exactly one deterministic stage order; multi-file programs parse with file ids and resolve cross-file through one interner space (TTH-002 sections 2.3 and 3.3).
 // CEP:STATUS: complete
@@ -117,6 +149,16 @@ auto run_program_pipeline(const std::vector<SourceBuffer>& sources, const Option
     lexer::Interner interner{};
     if (!interner.reserve(arena, core::k_max_interner_entries)) {
         return ExitCode::capacity;
+    }
+    // The lex stop runs its own complete token pass because the parser
+    // consumes tokens lazily; every other stage boundary sits after parse.
+    if (options.stop_after == Stage::lex) {
+        const ExitCode lexed = lex_sources(sources, arena, interner, diagnostics);
+        if (lexed != ExitCode::success) {
+            return lexed;
+        }
+        std::printf("stage lex ok\n");
+        return ExitCode::success;
     }
     std::vector<parser::Parser> parsers{};
     parsers.reserve(sources.size());

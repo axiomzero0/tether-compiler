@@ -252,10 +252,14 @@ auto Parser::parse_param_list(std::uint32_t& count) noexcept -> Param** {
             const bool mutable_receiver = accept(TokenKind::keyword_mut);
             if (expect(TokenKind::keyword_self, DiagId::parse_expected_token)) {
                 param->is_self = true;
+                // The receiver binds under the interned "self" spelling so
+                // method bodies resolve it like any other parameter name.
+                param->name_id = builtin::kValueSelf;
                 param->self_kind = mutable_receiver ? k_self_kind_mutable : k_self_kind_shared;
             }
         } else if (accept(TokenKind::keyword_self)) {
             param->is_self = true;
+            param->name_id = builtin::kValueSelf;
             param->self_kind = k_self_kind_bare;
         } else {
             if (accept(TokenKind::keyword_mut)) {

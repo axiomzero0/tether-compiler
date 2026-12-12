@@ -547,4 +547,108 @@ void case_all_blocks_terminated() {
     }
 }
 
+// Fixture indexes and constants of the enum-variant and impl-method cases.
+constexpr std::uint32_t kPickFunctionIndex = 0U;
+constexpr std::uint64_t kDiscriminantRed = 0U;
+constexpr std::uint64_t kDiscriminantGreen = 1U;
+constexpr std::uint64_t kDiscriminantBlue = 2U;
+constexpr std::uint32_t kThreeVariantTests = 3U;
+constexpr std::uint32_t kMethodProgramCount = 2U;
+constexpr std::uint32_t kMethodFunctionIndex = 0U;
+constexpr std::uint32_t kCallerFunctionIndex = 1U;
+constexpr std::uint64_t kReceiverConstant = 10U;
+constexpr std::uint64_t kOperandConstant = 5U;
+
+// CEP:ID: TEST-12
+// CEP:WHAT: A payload-less enum variant match lowers to cmp_eq comparisons against the declared discriminants of the named variants.
+// CEP:WHY: Variant arms are the enum's decision surface (TTH-003 section 8.3); qualified Color::Red paths resolve to the variant name in the flat 0.1 space and compare the scrutinee against discriminant constants.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert aborts the binary before the case's pass line prints.
+// CEP:ASSUMES: implicit discriminants count from zero in declaration order.
+// CEP:COST: one pipeline pass over an enum and a three-arm match.
+// CEP:EVIDENCE: the pass line "enum_variant_match_chain" printed by this program's main.
+void case_enum_variant_match_chain() {
+    Pipeline pipeline("#[copy]\n"
+                      "enum Color { Red, Green, Blue }\n"
+                      "\n"
+                      "fn pick(c: Color) -> u32 effects { panic } {\n"
+                      "    match c {\n"
+                      "        Color::Red => { 1_u32 }\n"
+                      "        Color::Green => { 2_u32 }\n"
+                      "        Color::Blue => { 3_u32 }\n"
+                      "    }\n"
+                      "}\n");
+    const ir::TirModule& module = pipeline.build();
+    const ir::TirFunction& function = function_at(module, kPickFunctionIndex);
+    assert(function.param_count == 1U);
+    const ir::TirInstruction& entry_tail = last_instruction(function, kEntryBlock);
+    assert(entry_tail.opcode == ir::TirOpcode::branch);
+    // Three variant arms compare against the three declared discriminants.
+    const ir::TirInstruction* red = find_const_int(function, kDiscriminantRed);
+    const ir::TirInstruction* green = find_const_int(function, kDiscriminantGreen);
+    const ir::TirInstruction* blue = find_const_int(function, kDiscriminantBlue);
+    assert(red != nullptr && green != nullptr && blue != nullptr);
+    const std::uint32_t scrutinee = function.params[0]->value.id;
+    std::uint32_t variant_tests = 0U;
+    for (std::uint32_t block = 0U; block < function.block_count; block += 1U) {
+        for (std::uint32_t index = 0U; index < function.blocks[block]->instruction_count; index += 1U) {
+            const ir::TirInstruction& instruction = instruction_at(function, block, index);
+            if (instruction.opcode != ir::TirOpcode::cmp_eq) {
+                continue;
+            }
+            assert(instruction.lhs.id == scrutinee);
+            if (instruction.rhs.id == red->result.id || instruction.rhs.id == green->result.id
+                || instruction.rhs.id == blue->result.id) {
+                variant_tests += 1U;
+            }
+        }
+    }
+    assert(variant_tests == kThreeVariantTests);
+}
+
+// CEP:ID: TEST-13
+// CEP:WHAT: An inherent impl method call lowers to a direct call with the receiver prepended as the first argument.
+// CEP:WHY: Methods resolve through the checked model's method table, never the free-function name space (TTH-002 section 13.3, TTH-014); the receiver fills the self parameter slot.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert aborts the binary before the case's pass line prints.
+// CEP:ASSUMES: the method declares a by-value self receiver and one explicit parameter.
+// CEP:COST: one pipeline pass over an impl and one caller.
+// CEP:EVIDENCE: the pass line "impl_method_call_receiver" printed by this program's main.
+void case_impl_method_call_receiver() {
+    Pipeline pipeline("impl u32 {\n"
+                      "    fn offset(self, extra: u32) -> u32 effects { panic } {\n"
+                      "        return extra;\n"
+                      "    }\n"
+                      "}\n"
+                      "\n"
+                      "fn main() -> u32 effects { panic } {\n"
+                      "    let base: u32 = 10_u32;\n"
+                      "    return base.offset(5_u32);\n"
+                      "}\n");
+    const ir::TirModule& module = pipeline.build();
+    assert(module.function_count == kMethodProgramCount);
+    const ir::TirFunction& method = function_at(module, kMethodFunctionIndex);
+    assert(method.param_count == kTwoParams);
+    const ir::TirFunction& caller = function_at(module, kCallerFunctionIndex);
+    const ir::TirInstruction* call = nullptr;
+    for (std::uint32_t block = 0U; block < caller.block_count && call == nullptr; block += 1U) {
+        for (std::uint32_t index = 0U; index < caller.blocks[block]->instruction_count; index += 1U) {
+            const ir::TirInstruction& instruction = instruction_at(caller, block, index);
+            if (instruction.opcode == ir::TirOpcode::call_direct
+                && instruction.callee_id == kMethodFunctionIndex) {
+                call = &instruction;
+                break;
+            }
+        }
+    }
+    assert(call != nullptr);
+    assert(call->arg_count == kTwoParams);
+    // The first argument is the receiver value; the second is the explicit operand.
+    const ir::TirInstruction* receiver_const = find_const_int(caller, kReceiverConstant);
+    const ir::TirInstruction* operand_const = find_const_int(caller, kOperandConstant);
+    assert(receiver_const != nullptr && operand_const != nullptr);
+    assert(call->args[0].id == receiver_const->result.id);
+    assert(call->args[1].id == operand_const->result.id);
+}
+
 } // namespace tether::ir_test::tir

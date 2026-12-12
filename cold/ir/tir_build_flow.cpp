@@ -94,6 +94,32 @@ struct MatchArmView {
     return emit_const_int(bits, type);
 }
 
+// CEP:WHAT: Resolves the discriminant of one enum variant by enum and variant name.
+// CEP:WHY: Variant-path match arms compare the scrutinee against the declared discriminant, so lowering needs the variant's numeric identity (TTH-003 section 8.3, implicit discriminants count from zero in declaration order).
+// CEP:STATUS: complete
+// CEP:FAILURE: returns false when the enum or the variant is unknown; the caller gates the arm with lower_unsupported_construct.
+// CEP:ASSUMES: the enum table was collected before function bodies lower.
+// CEP:COST: O(variants) per lookup.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp enum-variant match case.
+// CEP:ID: TIR-169
+[[nodiscard]] auto TirBuilder::FunctionState::enum_variant_discriminant(
+    std::uint32_t enum_name_id, std::uint32_t variant_name_id,
+    std::uint64_t& out_discriminant) const noexcept -> bool {
+    for (const EnumEntry& entry : enums) {
+        if (entry.name_id != enum_name_id) {
+            continue;
+        }
+        for (const EnumVariantEntry& variant : entry.variants) {
+            if (variant.name_id == variant_name_id) {
+                out_discriminant = variant.discriminant;
+                return true;
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
 // CEP:WHAT: Lowers a match expression into a decision chain of comparisons per arm in source order, with guard branches, binding arms, wildcard arms, and a flagged join cell.
 // CEP:WHY: Match arms need explicit CFG edges in source order; guards become conditional branches on the arm body; exhaustiveness is checked upstream so the final chain block lowers to unreachable defensively.
 // CEP:STATUS: complete
@@ -140,6 +166,33 @@ struct MatchArmView {
             }
         } else if (pattern.kind == ast::NodeKind::pattern_literal) {
             const TirValue constant = match_pattern_constant(pattern, scrutinee.type);
+            const TirValue equals =
+                emit_binary(TirOpcode::cmp_eq, scrutinee.value, constant, bool_type());
+            body_block = new_block();
+            if (arm.guard != nullptr) {
+                const std::uint32_t guard_block = new_block();
+                emit_cond_branch(equals, guard_block, chain_block);
+                switch_to(guard_block);
+                const ExprResult guard = lower_expr(*arm.guard, bool_type());
+                if (!current_terminated) {
+                    emit_cond_branch(guard.value, body_block, chain_block);
+                }
+            } else {
+                emit_cond_branch(equals, body_block, chain_block);
+            }
+        } else if (pattern.kind == ast::NodeKind::pattern_path && pattern.field_count == 0U) {
+            // Payload-less variant arms compare the scrutinee against the
+            // declared discriminant of the named variant (TTH-003 section 8.3).
+            // Payload-bearing variant arms stay unsupported: 0.1 TIR has no
+            // tagged-union payload layout, so they gate honestly below.
+            std::uint64_t discriminant = 0U;
+            if (scrutinee.type.kind != sema::TypeKind::enum_
+                || !enum_variant_discriminant(scrutinee.type.name_id, pattern.name_id,
+                                              discriminant)) {
+                pop_scope();
+                return lower_unsupported(expr);
+            }
+            const TirValue constant = emit_const_int(discriminant, scrutinee.type);
             const TirValue equals =
                 emit_binary(TirOpcode::cmp_eq, scrutinee.value, constant, bool_type());
             body_block = new_block();

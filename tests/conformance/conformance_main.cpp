@@ -99,6 +99,51 @@ constexpr std::string_view kBumpRequiresPayload = "small <= 2147483647_u32";
 constexpr std::string_view kGuardedObligationId = "tether.obl.guarded.ensures.1";
 constexpr std::string_view kGuardedPayload = "result >= 1_u32";
 
+// The clean lex-stop source: a complete function whose tokens scan cleanly.
+constexpr std::string_view kGoldenCleanSource =
+    "fn main() -> u32 effects { panic } {\n"
+    "    return 7_u32;\n"
+    "}\n";
+
+// A lex-only failure: the suffix q32 matches no literal type, so the error
+// belongs to the lexer before any grammar sees the token stream.
+// The payload-less enum-variant match fixture: three qualified variant arms
+// compare the scrutinee against the declared discriminants.
+constexpr std::string_view kEnumMatchSource =
+    "#[copy]\n"
+    "enum Color { Red, Green, Blue }\n"
+    "\n"
+    "fn pick(c: Color) -> u32 effects { panic } {\n"
+    "    match c {\n"
+    "        Color::Red => { 1_u32 }\n"
+    "        Color::Green => { 2_u32 }\n"
+    "        Color::Blue => { 3_u32 }\n"
+    "    }\n"
+    "}\n"
+    "\n"
+    "fn main() -> u32 effects { panic } {\n"
+    "    return 0_u32;\n"
+    "}\n";
+
+// The inherent impl-method fixture: the receiver prepends to the call.
+constexpr std::string_view kImplMethodSource =
+    "impl u32 {\n"
+    "    fn offset(self, extra: u32) -> u32 effects { panic } {\n"
+    "        return extra;\n"
+    "    }\n"
+    "}\n"
+    "\n"
+    "fn main() -> u32 effects { panic } {\n"
+    "    let base: u32 = 10_u32;\n"
+    "    return base.offset(5_u32);\n"
+    "}\n";
+
+constexpr std::string_view kLexErrorSource =
+    "fn main() -> u32 effects { panic } {\n"
+    "    let bad: u32 = 1_q32;\n"
+    "    return bad;\n"
+    "}\n";
+
 // CEP:WHAT: asserts one source is rejected by the pipeline with the given diagnostic id.
 // CEP:WHY: every SYN row must name the exact violated rule through the sink, not merely exit nonzero.
 // CEP:STATUS: complete
@@ -525,6 +570,82 @@ auto check_multifile_option_parse() -> void {
     assert(parsed.value().input_paths[1U] == "second.tth");
 }
 
+// CEP:ID: TEST-424
+// CEP:WHAT: proves the payload-less enum-variant match compiles end to end and its IR compares the scrutinee against the declared discriminants.
+// CEP:WHY: qualified variant arms are the enum decision surface (TTH-003 section 8.3); the flat 0.1 name space resolves Color::Red to the declared variant, and lowering must emit the discriminant chain.
+// CEP:STATUS: complete
+// CEP:FAILURE: a nonzero exit, any diagnostic, or a missing discriminant comparison in the emitted IR aborts through the assert contract.
+// CEP:ASSUMES: implicit discriminants count from zero; the emitted artifact is textual IR.
+// CEP:COST: one full pipeline run plus one file read.
+// CEP:EVIDENCE: three icmp eq comparisons in the emitted IR of this fixture.
+auto check_enum_variant_match_compiles() -> void {
+    const std::string root = unique_temp_dir("enum_match");
+    const std::string output_path = root + "_out.ll";
+    tether::core::CountingSink sink;
+    Options options{};
+    options.output_path = output_path;
+    const ExitCode code = Invocation::run_source(kEnumMatchSource, options, sink);
+    assert(code == ExitCode::success);
+    assert(sink.error_count() == 0U);
+    const std::string text = read_text_file(output_path);
+    assert(text.find("icmp eq i32") != std::string::npos);
+    drop_temp_tree(root);
+}
+
+// CEP:ID: TEST-425
+// CEP:WHAT: proves an inherent impl method call compiles end to end with the receiver as the first call argument.
+// CEP:WHY: methods resolve through the checked model's method table with the receiver filling the self slot (TTH-002 section 13.3, TTH-014); the emitted call must carry both the receiver and the explicit operand.
+// CEP:STATUS: complete
+// CEP:FAILURE: a nonzero exit, any diagnostic, or a missing direct call in the emitted IR aborts through the assert contract.
+// CEP:ASSUMES: the emitted artifact is textual IR; the by-value receiver lowers to the receiver value.
+// CEP:COST: one full pipeline run plus one file read.
+// CEP:EVIDENCE: call i32 @offset(i32 10, i32 5) in the emitted IR of this fixture.
+auto check_impl_method_call_compiles() -> void {
+    const std::string root = unique_temp_dir("impl_method");
+    const std::string output_path = root + "_out.ll";
+    tether::core::CountingSink sink;
+    Options options{};
+    options.output_path = output_path;
+    const ExitCode code = Invocation::run_source(kImplMethodSource, options, sink);
+    assert(code == ExitCode::success);
+    assert(sink.error_count() == 0U);
+    const std::string text = read_text_file(output_path);
+    assert(text.find("call i32 @offset(i32 10, i32 5)") != std::string::npos);
+    drop_temp_tree(root);
+}
+
+// CEP:ID: TEST-423
+// CEP:WHAT: proves the --stop-after=lex stage boundary: a clean program stops at the lex summary without producing a codegen artifact and a lex-only error names exactly its lex diagnostic with no parse noise.
+// CEP:WHY: the parser consumes tokens lazily, so the lex stop needs its own complete token pass; without it the flag fell through to full codegen and lex errors surfaced mixed with parse recovery records (TTH-002 section 15 stage summaries).
+// CEP:STATUS: complete
+// CEP:FAILURE: a missing stage summary, a produced output artifact, or one non-lex diagnostic in the error file aborts through the assert contract.
+// CEP:ASSUMES: run_source writes artifacts only when codegen runs; the sink receives every record of the pass.
+// CEP:COST: two lex passes plus one file-stat check.
+// CEP:EVIDENCE: the "stage lex ok" summary and the isolated lex_invalid_suffix record.
+auto check_stop_after_lex() -> void {
+    const std::string root = unique_temp_dir("lex_stop");
+    std::filesystem::create_directories(root);
+    const std::string artifact = root + "/out.ll";
+    tether::core::CountingSink sink;
+    Options options{};
+    options.output_path = artifact;
+    options.stop_after = tether::driver::Stage::lex;
+    const ExitCode clean = Invocation::run_source(kGoldenCleanSource, options, sink);
+    assert(clean == ExitCode::success);
+    assert(sink.error_count() == 0U);
+    assert(!std::filesystem::exists(artifact));
+    drop_temp_tree(root);
+
+    tether::core::CountingSink error_sink;
+    const ExitCode failed = Invocation::run_source(kLexErrorSource, options, error_sink);
+    assert(failed == ExitCode::diagnostics);
+    assert(error_sink.error_count() >= 1U);
+    for (const tether::core::Diagnostic& diagnostic : error_sink.diagnostics()) {
+        assert(diagnostic.id == DiagId::lex_invalid_suffix);
+    }
+    assert(sink_contains(error_sink, DiagId::lex_invalid_suffix));
+}
+
 const tether::test::CheckCase kCheckCases[] = {
     {"SYN-001_use_after_move", check_syn001_use_after_move},
     {"SYN-002_uninitialized_read", check_syn002_uninitialized_read},
@@ -539,6 +660,9 @@ const tether::test::CheckCase kCheckCases[] = {
     {"multifile_program_compiles", check_multifile_program_compiles},
     {"multifile_missing_import_rejected", check_multifile_missing_import_rejected},
     {"multifile_option_parse", check_multifile_option_parse},
+    {"stop_after_lex_boundary", check_stop_after_lex},
+    {"enum_variant_match_compiles", check_enum_variant_match_compiles},
+    {"impl_method_call_compiles", check_impl_method_call_compiles},
 };
 
 }

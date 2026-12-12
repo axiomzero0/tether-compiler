@@ -516,6 +516,9 @@ auto run_type_check(TypeCheckState& state, std::span<ast::Module* const> modules
         functions[index].return_type = state.functions[index].return_type;
         functions[index].effects_mask = state.functions[index].effects_mask;
         functions[index].unsafe_authorities_mask = state.functions[index].authorities_mask;
+        functions[index].is_method = state.functions[index].is_method;
+        functions[index].self_kind = state.functions[index].self_kind;
+        functions[index].method_target = state.functions[index].method_target;
     }
     model.module = modules.front();
     model.functions = functions;

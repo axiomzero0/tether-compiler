@@ -153,9 +153,13 @@ auto Parser::parse_pattern_atom() noexcept -> Pattern* {
         const Token at = current_;
         std::uint32_t path_id = current_.text_id;
         advance();
+        // The 0.1 name space is flat (TTH-002-OQ-001): a qualified pattern
+        // such as Color::Red keeps its last segment as the resolved name so
+        // variant and struct patterns match their declarations by the same
+        // id the declaration registered.
         while (current_.kind == TokenKind::double_colon && peek().kind == TokenKind::identifier) {
             advance();
-            path_id = make_joined_id(path_id, expect_identifier(DiagId::parse_invalid_pattern));
+            path_id = expect_identifier(DiagId::parse_invalid_pattern);
         }
         const bool is_path = at.range.begin.offset != 0U && path_id != at.text_id;
         if (current_.kind == TokenKind::at_sign) {

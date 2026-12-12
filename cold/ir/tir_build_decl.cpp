@@ -126,7 +126,13 @@ auto decode_repr_attribute(const ast::Attribute& attribute, NameTextResolver res
             arena_failed = true;
             return nullptr;
         }
-        const TirType type = resolve_type(param->type);
+        // Self receivers carry no written type; the impl target from the
+        // checked model types them (ref receivers take the target by value
+        // because 0.1 TIR references are plain values on the value stack).
+        const TirType type = param->is_self
+            ? (model.method_target != nullptr ? tir_type_from_sema(*model.method_target)
+                                              : resolve_type(param->type))
+            : resolve_type(param->type);
         tir_param->name_id = param->name_id;
         tir_param->value = fresh_value(type);
         function->params[index] = tir_param;
@@ -402,6 +408,11 @@ auto TirBuilder::build(const sema::CheckedProgram& program) noexcept -> bool {
             entry.is_extern = model.decl->is_extern;
         }
         entry.index = index;
+        entry.is_method = model.is_method;
+        entry.self_kind = model.self_kind;
+        entry.has_self_param = entry.is_method && model.decl != nullptr
+            && model.decl->param_count != 0U && model.decl->params[0] != nullptr
+            && model.decl->params[0]->is_self;
         if (entry.is_extern) {
             extern_count += 1U;
             entry.extern_callee_id = extern_count;

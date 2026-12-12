@@ -659,7 +659,14 @@ auto BorrowChecker::visit_function(const FunctionModel& function) noexcept -> vo
         if (param == nullptr) {
             continue;
         }
-        const std::int32_t shape = param->type != nullptr ? borrow_detail::shape_of_type(*state, param->type, 0U) : kNoShape;
+        // Self receivers carry no written type; the checked model's impl
+        // target types them so the slot is copy-classified like any value
+        // parameter (methods bind the receiver like an owned parameter).
+        std::int32_t shape = param->type != nullptr
+            ? borrow_detail::shape_of_type(*state, param->type, 0U)
+            : (param->is_self && function.method_target != nullptr
+                   ? borrow_detail::shape_of_sema_type(*state, *function.method_target, 0U)
+                   : kNoShape);
         const std::uint32_t slot_id = borrow_detail::bind_slot(*state, param->name_id, shape, param->is_mut, param->range);
         if (slot_id != kNoSlot) {
             state->sstate[slot_id] = kStInit;

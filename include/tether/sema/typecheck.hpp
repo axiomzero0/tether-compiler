@@ -39,6 +39,14 @@ struct FunctionModel {
     Type* return_type = nullptr;
     std::uint32_t effects_mask = 0;
     std::uint32_t unsafe_authorities_mask = 0;
+    // Method context: methods share the flat name space with free functions,
+    // so lowering must separate them to resolve receiver-shaped calls
+    // (methods register without a global name; TTH-002 section 13.3).
+    bool is_method = false;
+    std::uint8_t self_kind = 0;
+    // The impl target type for methods: the receiver's declared type, used
+    // by lowering to type the self parameter (null for free functions).
+    Type* method_target = nullptr;
 };
 
 struct CheckedProgram {

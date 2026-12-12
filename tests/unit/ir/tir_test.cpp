@@ -312,6 +312,8 @@ const tether::test::CheckCase kCheckCases[] = {
     {"param_value_binding", case_param_value_binding},
     {"deterministic_rebuild", case_deterministic_rebuild},
     {"all_blocks_terminated", case_all_blocks_terminated},
+    {"enum_variant_match_chain", case_enum_variant_match_chain},
+    {"impl_method_call_receiver", case_impl_method_call_receiver},
 };
 
 }

@@ -498,6 +498,13 @@ struct TirBuilder::FunctionState {
         bool is_extern = false;
         std::uint32_t extern_callee_id = 0;
         std::uint32_t index = 0;
+        // Method context mirrors the checked model: methods resolve through
+        // receiver-shaped calls only, never the free-function name lookup.
+        bool is_method = false;
+        std::uint8_t self_kind = 0;
+        // True when the first parameter is the self receiver, so method-call
+        // lowering prepends the receiver argument (TTH-002 section 13.3).
+        bool has_self_param = false;
     };
     std::vector<FunctionEntry> functions;
 
@@ -629,8 +636,11 @@ struct TirBuilder::FunctionState {
     [[nodiscard]] auto lower_field(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_call(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_method_call(const ast::Expr& expr) noexcept -> ExprResult;
+    [[nodiscard]] auto lower_impl_method_call(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_cast(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto find_function(std::uint32_t name_id) const noexcept
+        -> const FunctionEntry*;
+    [[nodiscard]] auto find_method(std::uint32_t name_id) const noexcept
         -> const FunctionEntry*;
     [[nodiscard]] auto lower_assign_into(TirValue cell, const TirType& struct_type,
                                          std::uint64_t offset,
@@ -646,6 +656,10 @@ struct TirBuilder::FunctionState {
     [[nodiscard]] auto lower_match(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto match_pattern_constant(const ast::Pattern& pattern,
                                               const TirType& scrutinee) noexcept -> TirValue;
+    [[nodiscard]] auto enum_variant_discriminant(std::uint32_t enum_name_id,
+                                                 std::uint32_t variant_name_id,
+                                                 std::uint64_t& out_discriminant) const noexcept
+        -> bool;
     [[nodiscard]] auto lower_loop_expr(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_break(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_continue(const ast::Expr& expr) noexcept -> ExprResult;

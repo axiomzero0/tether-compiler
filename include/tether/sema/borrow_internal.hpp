@@ -50,6 +50,8 @@ struct Shape {
     std::uint64_t length = 0;
     bool ref_mut = false;
     const ast::TypeExpr* source = nullptr;
+    // Checked-model source for shapes built from sema types (self receivers).
+    const sema::Type* sema_source = nullptr;
 };
 
 inline constexpr std::int32_t kNoShape = -1;
@@ -178,6 +180,7 @@ auto intern_place(BorrowState& state, std::uint32_t root, const PlaceStep* steps
 auto collect_declarations(BorrowState& state, const ast::Module& module) noexcept -> void;
 auto find_struct(BorrowState& state, std::uint32_t name_id) noexcept -> StructEntry*;
 auto find_enum(BorrowState& state, std::uint32_t name_id) noexcept -> const EnumEntry*;
+auto shape_of_sema_type(BorrowState& state, const sema::Type& type, std::uint32_t depth) noexcept -> std::int32_t;
 auto shape_of_type(BorrowState& state, const ast::TypeExpr* type, std::uint32_t depth) noexcept -> std::int32_t;
 auto is_init_like(std::uint8_t state) noexcept -> bool;
 auto unary_is_move(const ast::Expr& expr) noexcept -> bool;

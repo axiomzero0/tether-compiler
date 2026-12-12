@@ -223,7 +223,25 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
 [[nodiscard]] auto TirBuilder::FunctionState::find_function(std::uint32_t name_id) const noexcept
     -> const FunctionEntry* {
     for (const FunctionEntry& entry : functions) {
-        if (entry.name_id == name_id) {
+        if (entry.name_id == name_id && !entry.is_method) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+// CEP:WHAT: Looks up one declared impl method entry by name id.
+// CEP:WHY: Methods share the flat name space with free functions, so receiver-shaped calls must never resolve onto a free function and vice versa (TTH-002 section 13.3).
+// CEP:STATUS: complete
+// CEP:FAILURE: returns nullptr when the name matches no method; the caller emits lower_unsupported_construct.
+// CEP:ASSUMES: the function table was registered in declaration order before body lowering.
+// CEP:COST: O(functions) per lookup.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp impl-method cases.
+// CEP:ID: TIR-145
+[[nodiscard]] auto TirBuilder::FunctionState::find_method(std::uint32_t name_id) const noexcept
+    -> const FunctionEntry* {
+    for (const FunctionEntry& entry : functions) {
+        if (entry.name_id == name_id && entry.is_method && !entry.is_extern) {
             return &entry;
         }
     }
@@ -399,13 +417,13 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     return result;
 }
 
-// CEP:WHAT: Lowers method calls: wrapping arithmetic without panic paths and the borrow family as the receiver value identity.
-// CEP:WHY: Wrapping methods are the documented unchecked forms; borrow/borrow_mut/reborrow return references already carried by the receiver value, so they add no instruction.
+// CEP:WHAT: Lowers method calls: the wrapping-arithmetic and borrow builtin families, then user-declared impl methods as receiver-prepended direct calls.
+// CEP:WHY: Wrapping methods are the documented unchecked forms; borrow/borrow_mut/reborrow return references already carried by the receiver value; impl methods resolve through the checked model's method table with the receiver as the first argument (TTH-002 section 13.3, TTH-014 inherent impls).
 // CEP:STATUS: complete
-// CEP:FAILURE: unrecognized methods emit lower_unsupported_construct.
-// CEP:ASSUMES: expr_method_call uses callee=receiver, name_id=method text, args[0]=operand.
-// CEP:COST: O(1) instructions per recognized method.
-// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp wrapping and borrow cases.
+// CEP:FAILURE: unrecognized methods emit lower_unsupported_construct; arity and receiver mismatches emit type_mismatch.
+// CEP:ASSUMES: expr_method_call uses callee=receiver, name_id=method text, args[i]=explicit arguments; the receiver form was checked against the impl target upstream.
+// CEP:COST: O(functions) method lookup plus O(arguments) call shape per recognized user method.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp wrapping, borrow, and impl-method cases.
 // CEP:ID: TIR-142
 [[nodiscard]] auto TirBuilder::FunctionState::lower_method_call(const ast::Expr& expr) noexcept
     -> ExprResult {
@@ -431,23 +449,85 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
             return result;
         }
     }
-    if (expr.arg_count != 1 || expr.args == nullptr || expr.args[0] == nullptr) {
+    if (expr.arg_count == 1 && expr.args != nullptr && expr.args[0] != nullptr) {
+        for (const MethodMapping& mapping : k_wrapping_methods) {
+            if (method != mapping.text) {
+                continue;
+            }
+            const ExprResult receiver = lower_expr_at(*expr.callee, TirType{});
+            const ExprResult operand = lower_expr_at(*expr.args[0], receiver.type);
+            ExprResult result{};
+            result.type = receiver.type;
+            result.is_void = false;
+            result.value = emit_binary(mapping.opcode, receiver.value, operand.value,
+                                       receiver.type);
+            return result;
+        }
+    }
+    return lower_impl_method_call(expr);
+}
+
+// CEP:WHAT: Lowers a user-declared impl method call as a direct call with the receiver prepended.
+// CEP:WHY: Methods share the flat name space with free functions but resolve through their receiver form; the callee table index selects the emitted symbol, so same-named methods on different targets stay distinct at call sites even when their textual symbols collide (the emitter renames deterministically).
+// CEP:STATUS: complete
+// CEP:FAILURE: no matching method emits lower_unsupported_construct; argument arity mismatch against the declared signature emits type_mismatch.
+// CEP:ASSUMES: the type checker accepted the receiver form; ref receivers pass the reference value because 0.1 references are values; bodies that name the receiver bind the parameter by the interned self id.
+// CEP:COST: O(functions) lookup plus one call instruction.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp impl-method cases.
+// CEP:ID: TIR-144
+[[nodiscard]] auto TirBuilder::FunctionState::lower_impl_method_call(const ast::Expr& expr) noexcept
+    -> ExprResult {
+    const FunctionEntry* callee = find_method(expr.name_id);
+    if (callee == nullptr) {
         return lower_unsupported(expr);
     }
-    for (const MethodMapping& mapping : k_wrapping_methods) {
-        if (method != mapping.text) {
-            continue;
-        }
-        const ExprResult receiver = lower_expr_at(*expr.callee, TirType{});
-        const ExprResult operand = lower_expr_at(*expr.args[0], receiver.type);
-        ExprResult result{};
-        result.type = receiver.type;
-        result.is_void = false;
-        result.value = emit_binary(mapping.opcode, receiver.value, operand.value,
-                                   receiver.type);
-        return result;
+    const ExprResult receiver = lower_expr_at(*expr.callee, TirType{});
+    if (receiver.is_void || receiver.value.id == 0) {
+        ExprResult error{};
+        error.type.kind = sema::TypeKind::error;
+        return error;
     }
-    return lower_unsupported(expr);
+    // Explicit arguments follow the receiver; the self parameter slot is
+    // skipped when counting because the receiver fills it.
+    const std::uint32_t explicit_count = expr.arg_count;
+    const std::uint32_t declared_params = static_cast<std::uint32_t>(
+        callee->param_types.size());
+    const std::uint32_t expected_count = callee->has_self_param
+        ? declared_params - 1U : declared_params;
+    if (explicit_count != expected_count) {
+        fail(core::DiagId::type_mismatch, expr.range);
+        ExprResult error{};
+        error.type.kind = sema::TypeKind::error;
+        return error;
+    }
+    const std::uint32_t total = declared_params;
+    TirValue* args = total == 0U
+                         ? nullptr
+                         : static_cast<TirValue*>(arena->allocate(
+                               sizeof(TirValue) * total, alignof(TirValue)));
+    if (total != 0U && args == nullptr) {
+        arena_failed = true;
+        ExprResult error{};
+        error.type.kind = sema::TypeKind::error;
+        return error;
+    }
+    std::uint32_t slot = 0U;
+    if (callee->has_self_param) {
+        new (args + slot) TirValue{receiver.value};
+        slot += 1U;
+    }
+    for (std::uint32_t index = 0U; index < explicit_count; index += 1U) {
+        const ExprResult arg = lower_expr_at(*expr.args[index],
+                                             callee->param_types[slot]);
+        new (args + slot) TirValue{arg.value};
+        slot += 1U;
+    }
+    ExprResult result{};
+    result.type = callee->return_type;
+    result.is_void = result.type.kind == sema::TypeKind::unit;
+    result.value = emit_call_shape(TirOpcode::call_direct, callee->index, args, total,
+                                  callee->return_type);
+    return result;
 }
 
 // CEP:WHAT: Lowers explicit casts between integer widths, integers and pointers, and references to raw pointers.
