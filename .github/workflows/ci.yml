@@ -12,7 +12,7 @@ jobs:
       - name: Checkout (SHA-256 object format; actions/checkout cannot resolve this repository's 64-char refs because global extensions.objectformat is ignored at git init)
         run: |
           git init --object-format=sha256 .
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/axiomzero2/tether-compiler.git"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/axiomzero0/tether-compiler.git"
           git fetch --depth=1 origin "${GITHUB_SHA}"
           git checkout FETCH_HEAD
         env:
@@ -47,7 +47,7 @@ jobs:
       - name: Checkout (SHA-256 object format)
         run: |
           git init --object-format=sha256 .
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/axiomzero2/tether-compiler.git"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/axiomzero0/tether-compiler.git"
           git fetch --depth=1 origin "${GITHUB_SHA}"
           git checkout FETCH_HEAD
         env:
@@ -69,7 +69,7 @@ jobs:
       - name: Checkout (SHA-256 object format)
         run: |
           git init --object-format=sha256 .
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/axiomzero2/tether-compiler.git"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/axiomzero0/tether-compiler.git"
           git fetch --depth=1 origin "${GITHUB_SHA}"
           git checkout FETCH_HEAD
         env:
