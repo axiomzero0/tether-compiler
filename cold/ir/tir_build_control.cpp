@@ -200,13 +200,13 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
     return result;
 }
 
-// CEP:WHAT: Lowers a for loop over an integer range or a plain integer bound as a counted loop with a counter cell.
-// CEP:WHY: The 0.1 counted-loop family needs no iterator trait (TTH-016-OQ-022): an integer iterable iterates 0..bound and a range iterable uses its declared endpoints, with an inclusive bound when the range carries the inclusive flag; the pattern binds the current counter value each iteration.
+// CEP:WHAT: Lowers a for loop over an integer range or a plain integer bound as a counted loop with a counter cell, a latch block that alone advances the counter, and, for inclusive ranges, a latch exit at the end value before the increment can wrap.
+// CEP:WHY: The 0.1 counted-loop family needs no iterator trait (TTH-016-OQ-022): an integer iterable iterates 0..bound and a range iterable uses its declared endpoints, with an inclusive bound when the range carries the inclusive flag; the pattern binds the current counter value each iteration. Continue edges and the natural back edge must both land in one latch so the wrapping increment runs on both paths (a continue straight to the header would never advance the counter and would loop forever), and an inclusive range covering the type maximum must exit when the counter equals the end value (cmp_eq) before the wrapping increment can restart the range; exclusive ranges keep the cmp_lt header test alone.
 // CEP:STATUS: complete
 // CEP:FAILURE: array or slice iterables, non-binding patterns, and missing endpoints emit lower_unsupported_construct.
-// CEP:ASSUMES: bind_pattern names the counter (pattern_binding) or is a wildcard; the type checker verified integer endpoints of one type; break/continue ride the loop context.
-// CEP:COST: one counter cell, one comparison, and three blocks per loop.
-// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp counted-loop cases.
+// CEP:ASSUMES: bind_pattern names the counter (pattern_binding) or is a wildcard; the type checker verified integer endpoints of one type; in 0.1 loop labels attach to plain `loop` only, so a for loop carries no label and its loop context keeps label_id 0; break/continue ride the loop context.
+// CEP:COST: one counter cell, one comparison per test (plus one latch comparison for inclusive ranges), and four blocks per loop.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp counted-loop and continue-latch cases (for_counted_loop, for_continue_latch).
 // CEP:ID: TIR-170
 [[nodiscard]] auto TirBuilder::FunctionState::lower_for_counted(const ast::Expr& expr) noexcept
     -> ExprResult {
@@ -248,11 +248,14 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
         start_result.value = emit_const_int(0U, end_result.type);
         start_result.is_void = false;
     }
-    // Counter cell: entry-hoisted alloca holding the current index.
-    const TirValue counter_cell = emit_alloca(end_result.type, k_flag_result_cell);
+    // Counter cell: entry-hoisted alloca holding the current index. It
+    // receives plain stores on every advancing path, so it is an ordinary
+    // cell with flag 0; k_flag_result_cell is reserved for join cells.
+    const TirValue counter_cell = emit_alloca(end_result.type, 0U);
     emit_store(counter_cell, start_result.value, 0, 0);
     const std::uint32_t header_block = new_block();
     const std::uint32_t body_block = new_block();
+    const std::uint32_t latch_block = new_block();
     const std::uint32_t merge_block = new_block();
     emit_br(header_block);
     switch_to(header_block);
@@ -265,8 +268,10 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
     switch_to(body_block);
     LoopContext context{};
     context.break_block = merge_block;
-    context.continue_block = header_block;
-    context.label_id = expr.has_label ? expr.label_id : 0U;
+    // Continue targets the latch, never the header: the counter increment
+    // lives in the latch and must run on the continue path too.
+    context.continue_block = latch_block;
+    context.label_id = 0U;
     context.defer_depth = defers.size();
     loops.push_back(context);
     push_scope();
@@ -285,11 +290,25 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
     const TirType cell_type = loops.back().cell_type;
     loops.pop_back();
     if (!current_terminated) {
-        // Back edge: advance the counter before the header test.
-        const TirValue next = emit_binary(TirOpcode::wrapping_add, current,
-                                          emit_const_int(1U, end_result.type),
-                                          end_result.type);
-        emit_store(counter_cell, next, 0, 0);
+        emit_br(latch_block);
+    }
+    // The latch alone advances the counter: the natural back edge lands here
+    // after the body, the continue edge lands here from inside the body, and
+    // the wrapping increment runs exactly once per iteration on both paths.
+    switch_to(latch_block);
+    const TirValue next = emit_binary(TirOpcode::wrapping_add, current,
+                                      emit_const_int(1U, end_result.type),
+                                      end_result.type);
+    emit_store(counter_cell, next, 0, 0);
+    if (inclusive) {
+        // An inclusive range covering the type maximum must exit when the
+        // advanced counter equals the end value (cmp_eq) before the wrapping
+        // increment can restart the range; `next` holds the post-increment
+        // counter, so the test runs in the latch, after the advance.
+        const TirValue exit_test = emit_binary(TirOpcode::cmp_eq, next,
+                                               end_result.value, bool_type());
+        emit_cond_branch(exit_test, merge_block, header_block);
+    } else {
         emit_br(header_block);
     }
     switch_to(merge_block);
@@ -482,6 +501,15 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
 auto TirBuilder::FunctionState::resolve_named(std::uint32_t name_id,
                                               const core::SourceRange& range) noexcept -> TirType {
     TirType resolved{};
+    // Monomorphization: a bare parameter name inside a generic instance
+    // (fn id<T>(x: T) writes T as a plain type_path, not type_generic)
+    // resolves through the active generic bindings before the declaration
+    // tables — the binding IS the concrete specialized type.
+    for (const auto& [binding_name, binding_type] : generic_bindings) {
+        if (binding_name == name_id) {
+            return binding_type;
+        }
+    }
     for (const StructEntry& entry : structs) {
         if (entry.name_id == name_id) {
             resolved.kind = sema::TypeKind::struct_;
@@ -543,6 +571,17 @@ auto TirBuilder::FunctionState::resolve_type(const ast::TypeExpr* type_expr) noe
         return resolve_named(type_expr->name_id, type_expr->range);
     }
     case ast::NodeKind::type_generic:
+        // A generic parameter resolves through the active instance bindings
+        // (monomorphization): a bound name takes its substituted concrete
+        // type, so bodies, parameter types, and size_of/align_of arguments
+        // all specialize per instantiation. Unbound names keep the
+        // generic_param kind — reachable only while resolving a generic
+        // original's signature, which never lowers into the module.
+        for (const auto& [binding_name, binding_type] : generic_bindings) {
+            if (binding_name == type_expr->name_id) {
+                return binding_type;
+            }
+        }
         resolved.kind = sema::TypeKind::generic_param;
         resolved.name_id = type_expr->name_id;
         return resolved;

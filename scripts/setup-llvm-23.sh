@@ -82,8 +82,8 @@ $sudo_ apt-get update -qq
 $sudo_ apt-get install -y -qq ca-certificates curl gnupg lsb-release
 keyring=/usr/share/keyrings/llvm-archive-keyring.gpg
 curl -fsSL "https://apt.llvm.org/llvm-snapshot.gpg.key" | $sudo_ gpg --dearmor -o "$keyring"
-printf 'deb [signed-by=%s] https://apt.llvm.org/%s/ llvm-toolchain-%s-%s main\n' \
-    "$keyring" "$codename" "$k_pin_major" "$k_pin_minor" \
+printf 'deb [signed-by=%s] https://apt.llvm.org/%s/ llvm-toolchain-%s main\n' \
+    "$keyring" "$codename" "$k_pin_major" \
     | $sudo_ tee "/etc/apt/sources.list.d/llvm-toolchain.list" >/dev/null
 $sudo_ apt-get update -qq
 

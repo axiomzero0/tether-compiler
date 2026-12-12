@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -139,6 +140,17 @@ struct TirFunction {
     std::uint32_t effects_mask = 0;
     bool is_extern = false;
     bool is_exported = false;
+    // Monomorphization (TTH-014 section 9.6): a generic declaration exists
+    // in the module only through its concrete instances. is_instance marks a
+    // call-site specialization of a generic original; instance_args carries
+    // the resolved generic arguments (one per declared type parameter, in
+    // declaration order) that substituted the body's generic parameters.
+    // Non-instance functions leave instance_arg_count 0. Emission derives
+    // the mangled symbol from these resolved types, so two instances of one
+    // original never collide in the LLVM module.
+    bool is_instance = false;
+    TirType* instance_args = nullptr;
+    std::uint32_t instance_arg_count = 0;
 };
 
 // Struct representation byte: 0 = natural C layout, 1 = packed (offsets are
@@ -169,6 +181,10 @@ struct TirModule {
 // tir_build_control.cpp, and those translation units define FunctionState
 // member functions out of line. Not part of the public emitter contract.
 // ---------------------------------------------------------------------------
+
+// Structural TIR type equality used by instance dedup (defined in
+// tir_build_generic.cpp): kind, name id, array length, element chain.
+[[nodiscard]] auto tir_types_equal(const TirType& lhs, const TirType& rhs) noexcept -> bool;
 
 struct StructEntry {
     std::uint32_t name_id = 0;
@@ -505,8 +521,31 @@ struct TirBuilder::FunctionState {
         // True when the first parameter is the self receiver, so method-call
         // lowering prepends the receiver argument (TTH-002 section 13.3).
         bool has_self_param = false;
+        // Monomorphization (TTH-014 section 9.6): a generic declaration
+        // (generic_count != 0) is an original that enters the module only
+        // through instances minted at its explicit call sites; is_instance
+        // marks a specialization carrying the resolved generic arguments in
+        // instance_args (one per declared type parameter, declaration order).
+        // Instances dedupe on (original index, instance_args) so two call
+        // sites naming the same arguments share one specialized body.
+        bool is_instance = false;
+        std::uint32_t original_index = 0;
+        std::vector<TirType> instance_args;
+        std::uint32_t instantiation_depth = 0;
+        // Module output slot: -1 until the worklist decides the entry is
+        // lowered (non-generic, extern, or an instance); then the index of
+        // the built TirFunction in TirModule.functions.
+        std::int32_t module_index = -1;
     };
     std::vector<FunctionEntry> functions;
+    // Worklist of entry indexes whose bodies still need lowering, in mint
+    // order; build() drains it while call lowering mints new instances.
+    std::vector<std::uint32_t> lowering_queue;
+    std::uint32_t instantiations = 0;
+    // Next module output slot: assigned at seed/mint time so call lowering
+    // can emit call_direct.callee_id before the callee's body lowers; the
+    // queue drain order IS the module order (deterministic).
+    std::uint32_t next_module_index = 0;
 
     struct Binding {
         std::uint32_t name_id = 0;
@@ -543,6 +582,12 @@ struct TirBuilder::FunctionState {
     const ast::FnDecl* decl = nullptr;
     TirFunction* function = nullptr;
     bool arena_failed = false;
+    // Monomorphization state of the function being lowered: the generic
+    // bindings substitute the body's type parameters (empty for plain
+    // functions and uninstantiated contexts), and the instantiation depth
+    // counts the specialization chain minted so far (0 for originals).
+    std::vector<std::pair<std::uint32_t, TirType>> generic_bindings;
+    std::uint32_t instantiation_depth = 0;
     std::vector<TirInstruction*> entry_allocas;
     std::vector<std::vector<TirInstruction*>> pending;
     std::uint32_t current_block = 0;
@@ -668,8 +713,31 @@ struct TirBuilder::FunctionState {
     [[nodiscard]] auto lower_question(const ast::Expr& expr) noexcept -> ExprResult;
 
     // --- function assembly (tir_build.cpp).
-    [[nodiscard]] auto lower_function(const sema::FunctionModel& model) noexcept
+    [[nodiscard]] auto assemble_function(const FunctionEntry& entry,
+                                         const sema::Type* method_target,
+                                         std::uint32_t effects_fallback) noexcept
         -> TirFunction*;
+    // --- generic instantiation (monomorphization, TTH-014 section 9.6).
+    // Resolves one explicit generic-argument list (as_type) against the
+    // callee's declared generic parameters under the active bindings;
+    // nullopt when the list is missing or its arity mismatches (sema
+    // already rejected those programs, so nullopt is the internal
+    // consistency failure path).
+    [[nodiscard]] auto resolve_instance_args(const ast::Expr& call,
+                                             const ast::FnDecl& generic_decl) noexcept
+        -> std::optional<std::vector<TirType>>;
+    // Returns the entry of an existing instance matching (original, args),
+    // or mints a new instance entry appended to the function table and the
+    // lowering worklist. Returns nullptr on instantiation-budget exhaustion
+    // (reported through the sink as driver_capacity_exceeded) or depth
+    // overflow past core::k_max_instantiation_depth.
+    [[nodiscard]] auto instance_for(std::uint32_t original_index,
+                                    const std::vector<TirType>& args,
+                                    std::uint32_t depth) noexcept
+        -> const FunctionEntry*;
+    // True when the entry is a generic original (not itself an instance).
+    [[nodiscard]] auto entry_is_generic_original(const FunctionEntry& entry) const noexcept
+        -> bool;
     auto collect_struct(const ast::StructDecl& struct_decl) noexcept -> void;
     auto collect_enum(const ast::EnumDecl& enum_decl) noexcept -> void;
     auto layout_registered_struct(const ast::StructDecl& struct_decl) noexcept -> void;

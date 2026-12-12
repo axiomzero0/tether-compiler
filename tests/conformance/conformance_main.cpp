@@ -153,6 +153,26 @@ constexpr std::string_view kForCountedSource =
     "    return sum(5_u32);\n"
     "}\n";
 
+// A continue inside a counted loop pins the latch contract: the plain
+// (unchecked) add of a counter is the only permitted wrapping_add site, so
+// exactly one plain `add` must appear in the emitted IR while the body's
+// total accumulates through the checked-intrinsic form.
+constexpr std::string_view kForContinueLatchSource =
+    "fn sum_skip(limit: u32) -> u32 effects { panic } {\n"
+    "    let mut total: u32 = 0_u32;\n"
+    "    for i in 0_u32..limit {\n"
+    "        if (i == 0_u32) {\n"
+    "            continue;\n"
+    "        }\n"
+    "        total = total + i;\n"
+    "    }\n"
+    "    return total;\n"
+    "}\n"
+    "\n"
+    "fn main() -> u32 effects { panic } {\n"
+    "    return sum_skip(5_u32);\n"
+    "}\n";
+
 constexpr std::string_view kLexErrorSource =
     "fn main() -> u32 effects { panic } {\n"
     "    let bad: u32 = 1_q32;\n"
@@ -608,6 +628,40 @@ auto check_for_counted_loop_compiles() -> void {
     drop_temp_tree(root);
 }
 
+// CEP:ID: TEST-427
+// CEP:WHAT: proves a continue inside a counted loop lands in the latch block so the emitted IR carries exactly one plain counter add that runs on both the continue and natural back edges.
+// CEP:WHY: a continue that jumped straight to the header would skip the counter increment and loop forever (review finding A1); the latch contract makes the increment the only plain add, so the count pins the shape textually.
+// CEP:STATUS: complete
+// CEP:FAILURE: a nonzero exit, any diagnostic, or a plain-add count other than one aborts through the assert contract.
+// CEP:ASSUMES: the body's total accumulates through the checked add intrinsic, so plain add sites are counter advances only.
+// CEP:COST: one full pipeline run plus one file read plus one substring count.
+// CEP:EVIDENCE: exactly one plain "add i32" line in the emitted IR of this fixture.
+auto check_for_continue_latch_compiles() -> void {
+    const std::string root = unique_temp_dir("for_continue");
+    const std::string output_path = root + "_out.ll";
+    tether::core::CountingSink sink;
+    Options options{};
+    options.output_path = output_path;
+    const ExitCode code = Invocation::run_source(kForContinueLatchSource, options, sink);
+    assert(code == ExitCode::success);
+    assert(sink.error_count() == 0U);
+    const std::string text = read_text_file(output_path);
+    // The body's checked adds print as llvm.uadd.with.overflow; a plain add
+    // can only be the latch's counter advance, and it must exist exactly once.
+    std::size_t plain_adds = 0U;
+    for (std::size_t at = text.find("add i32", 0U);
+         at != std::string::npos;
+         at = text.find("add i32", at + 1U)) {
+        const bool part_of_intrinsic = at >= 15U
+            && text.compare(at - 15U, 15U, "llvm.uadd.with") == 0;
+        if (!part_of_intrinsic) {
+            plain_adds += 1U;
+        }
+    }
+    assert(plain_adds == 1U);
+    drop_temp_tree(root);
+}
+
 // CEP:ID: TEST-424
 // CEP:WHAT: proves the payload-less enum-variant match compiles end to end and its IR compares the scrutinee against the declared discriminants.
 // CEP:WHY: qualified variant arms are the enum decision surface (TTH-003 section 8.3); the flat 0.1 name space resolves Color::Red to the declared variant, and lowering must emit the discriminant chain.
@@ -702,6 +756,7 @@ const tether::test::CheckCase kCheckCases[] = {
     {"enum_variant_match_compiles", check_enum_variant_match_compiles},
     {"impl_method_call_compiles", check_impl_method_call_compiles},
     {"for_counted_loop_compiles", check_for_counted_loop_compiles},
+    {"for_continue_latch_compiles", check_for_continue_latch_compiles},
 };
 
 }
@@ -712,7 +767,7 @@ const tether::test::CheckCase kCheckCases[] = {
 // CEP:FAILURE: a failed assertion inside a case aborts the program before the summary line prints.
 // CEP:ASSUMES: kCheckCases lists every case function of this program exactly once.
 // CEP:COST: one printf per case.
-// CEP:EVIDENCE: the "passed 13 conformance cases" summary line of this binary.
+// CEP:EVIDENCE: the "passed 18 conformance cases" summary line of this binary.
 // CEP:ID: TEST-408
 auto main() -> int {
     for (const tether::test::CheckCase& entry : kCheckCases) {

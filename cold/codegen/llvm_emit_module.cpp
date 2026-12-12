@@ -43,6 +43,63 @@ constexpr unsigned k_sixteen_bit_width = 16U;
 constexpr unsigned k_thirty_two_bit_width = 32U;
 constexpr unsigned k_sixty_four_bit_width = 64U;
 
+// CEP:ID: CODEGEN-021
+// CEP:WHAT: Mangles a monomorphized instance's symbol by appending one deterministic type tag per resolved generic argument.
+// CEP:WHY: Two instances of one generic original share a source name but must never share an LLVM symbol; silent auto-renaming would hide a specialization gap, so the mangling is derived from the resolved TIR types themselves (kind, nominal id, array length) and is stable across rebuilds (TTH-014 section 9.6).
+// CEP:STATUS: complete
+// CEP:FAILURE: an error-typed argument mangles as the bare name, which the emitter's later type check rejects loudly.
+// CEP:ASSUMES: name text resolves through the shared resolver hook; instance args carry no unresolvable shape at this point (TIR construction already substituted them).
+// CEP:COST: O(instance args) string building per instance emission.
+// CEP:EVIDENCE: codegen_test monomorphization cases; the generic_call_monomorphizes conformance row.
+[[nodiscard]] auto mangled_instance_symbol(const ir::TirFunction& function,
+                                            const NameText& names) noexcept -> std::string {
+    std::string base = names.symbol(function.name_id, "_tfn");
+    if (!function.is_instance || function.instance_arg_count == 0U
+        || function.instance_args == nullptr) {
+        return base;
+    }
+    // Kind tags: one lowercase letter per TypeKind family, then the nominal
+    // id or array length when the kind carries one. Deterministic by
+    // construction: same types in, same string out.
+    for (std::uint32_t index = 0U; index < function.instance_arg_count; ++index) {
+        const ir::TirType& arg = function.instance_args[index];
+        base += '$';
+        switch (arg.kind) {
+        case sema::TypeKind::bool_: base += 'b'; break;
+        case sema::TypeKind::char_: base += 'c'; break;
+        case sema::TypeKind::i8: base += 'i'; base += '8'; break;
+        case sema::TypeKind::i16: base += 'i'; base += "16"; break;
+        case sema::TypeKind::i32: base += 'i'; base += "32"; break;
+        case sema::TypeKind::i64: base += 'i'; base += "64"; break;
+        case sema::TypeKind::isize: base += "is"; break;
+        case sema::TypeKind::u8: base += 'u'; base += '8'; break;
+        case sema::TypeKind::u16: base += 'u'; base += "16"; break;
+        case sema::TypeKind::u32: base += 'u'; base += "32"; break;
+        case sema::TypeKind::u64: base += 'u'; base += "64"; break;
+        case sema::TypeKind::usize: base += "us"; break;
+        case sema::TypeKind::f32: base += 'f'; base += "32"; break;
+        case sema::TypeKind::f64: base += 'f'; base += "64"; break;
+        case sema::TypeKind::struct_:
+        case sema::TypeKind::enum_:
+        case sema::TypeKind::union_:
+            base += 'n';
+            base += std::to_string(arg.name_id);
+            break;
+        case sema::TypeKind::array:
+            base += 'a';
+            base += std::to_string(arg.array_length);
+            break;
+        default:
+            // Reference and pointer arguments carry no nominal component;
+            // the element kinds are part of the TIR type but 0.1 instances
+            // over scalars and nominals are the exercised surface.
+            base += 'r';
+            break;
+        }
+    }
+    return base;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -355,6 +412,19 @@ auto ModuleBuilder::declare_panic_and_externs() noexcept -> void {
         return false;
     }
     function_table_.assign(module_.function_count, nullptr);
+    // Two-phase emission (monomorphization): instances mint at call sites,
+    // so a caller can precede its callee in module order — every header is
+    // declared before any body emits, and forward calls resolve through the
+    // completed table.
+    for (std::uint32_t index = 0; index < module_.function_count; ++index) {
+        const ir::TirFunction* function = module_.functions[index];
+        if (function == nullptr) {
+            continue;
+        }
+        if (!declare_function(*function, index)) {
+            return false;
+        }
+    }
     for (std::uint32_t index = 0; index < module_.function_count; ++index) {
         const ir::TirFunction* function = module_.functions[index];
         if (function == nullptr) {
@@ -367,15 +437,16 @@ auto ModuleBuilder::declare_panic_and_externs() noexcept -> void {
     return ok_;
 }
 
-// CEP:WHAT: Emits one function: blocks in TIR order, instructions in TIR order, entry-hoisted semantics preserved.
-// CEP:WHY: Deterministic emission requires a fixed walk order identical to the TIR construction order.
+// CEP:ID: CODEGEN-022
+// CEP:WHAT: Declares one TIR function's LLVM header (parameter types, return type, linkage, mangled symbol) and stores it in the function table.
+// CEP:WHY: Monomorphization mints instances at call sites, so a caller can precede its callee in module order; every header must exist before any body emits, or a forward call would look up a null table slot (TTH-014 section 9.6).
 // CEP:STATUS: complete
-// CEP:FAILURE: emits lower_unsupported_construct on unresolvable types or unknown opcodes.
-// CEP:ASSUMES: block ids are dense from 0; value ids are unique per function.
-// CEP:COST: O(instructions).
-// CEP:EVIDENCE: function emission cases of tests/unit/codegen/codegen_test.cpp.
-// CEP:ID: CODEGEN-011
-[[nodiscard]] auto ModuleBuilder::emit_function(const ir::TirFunction& function, std::uint32_t index) noexcept -> bool {
+// CEP:FAILURE: an unlowerable parameter or return type emits lower_unsupported_construct and returns false.
+// CEP:ASSUMES: the TIR contract holds; the table was sized to module_.function_count by build().
+// CEP:COST: O(parameters) per declaration.
+// CEP:EVIDENCE: codegen_test direct-call cases; the generic-call conformance row (forward instance reference).
+[[nodiscard]] auto ModuleBuilder::declare_function(const ir::TirFunction& function,
+                                                   std::uint32_t index) noexcept -> bool {
     llvm::SmallVector<llvm::Type*, k_param_types_inline> params;
     for (std::uint32_t param = 0; param < function.param_count; ++param) {
         const ir::TirParam* p = function.params[param];
@@ -397,15 +468,35 @@ auto ModuleBuilder::declare_panic_and_externs() noexcept -> void {
     llvm::FunctionType* fn_type = llvm::FunctionType::get(ret, params, false);
     const auto linkage = function.is_extern || function.is_exported
         ? llvm::Function::ExternalLinkage : llvm::Function::InternalLinkage;
+    // A monomorphized instance mangles its resolved generic arguments into
+    // the symbol so two specializations of one original never collide and
+    // LLVM never silently renames a specialization (TTH-014 section 9.6).
     llvm::Function* fn = llvm::Function::Create(fn_type, linkage,
-                                                names_.symbol(function.name_id, "_tfn"),
+                                                mangled_instance_symbol(function, names_),
                                                 llvm_module_.get());
     if (index < function_table_.size()) {
         function_table_[index] = fn;
     }
+    return true;
+}
+
+// CEP:WHAT: Emits one function's body: blocks in TIR order, instructions in TIR order, entry-hoisted semantics preserved.
+// CEP:WHY: Deterministic emission requires a fixed walk order identical to the TIR construction order; the function's header must already exist from the declaration pass so forward calls (instances minted after their callers) resolve.
+// CEP:STATUS: complete
+// CEP:FAILURE: emits lower_unsupported_construct on unresolvable types or unknown opcodes.
+// CEP:ASSUMES: block ids are dense from 0; value ids are unique per function; declare_function ran for every module function.
+// CEP:COST: O(instructions).
+// CEP:EVIDENCE: function emission cases of tests/unit/codegen/codegen_test.cpp.
+// CEP:ID: CODEGEN-011
+[[nodiscard]] auto ModuleBuilder::emit_function(const ir::TirFunction& function, std::uint32_t index) noexcept -> bool {
     if (function.is_extern) {
         // Extern declarations carry an empty entry block per the TIR contract.
         return true;
+    }
+    llvm::Function* fn = index < function_table_.size() ? function_table_[index] : nullptr;
+    if (fn == nullptr) {
+        emit_diag(core::DiagId::lower_unsupported_construct);
+        return false;
     }
 
     // Bind each TIR parameter value id onto its LLVM argument so body

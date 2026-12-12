@@ -20,7 +20,7 @@ struct Slot {
     range: SourceRange,
 }
 
-enum SlotState { Uninit = 0, Init = 1, Moved = 2, Suspended = 3 }
+enum OwnerState { kStUninit, kStInit, kStMoved, kStDestroyed, kStMaybe* }
 
 struct Loan {
     target: u32,      // borrowed place id
@@ -33,7 +33,7 @@ struct Loan {
 - `Slot::name_id` ranges over interned identifier ids; `Slot::shape` indexes
   the shape store built from declaration types (`kNoShape` for unsourced
   shapes such as self receivers before the impl target resolves).
-- `SlotState` is the move-state lattice: `Uninit` before any store, `Init`
+- `OwnerState` is the move-state lattice: `kStUninit` before any store, `kStInit`
   while usable, `Moved` after an owned transfer, `Suspended` while a live loan
   covers the place.
 - `Loan::exclusive` is true for mutable borrows; shared loans may overlap each
@@ -62,7 +62,7 @@ resolvable source are treated as non-copy.
 
 ## Invariants
 
-1. Every tracked place is in exactly one `SlotState` at any program point.
+1. Every tracked place is in exactly one `OwnerState` at any program point.
 2. A read never succeeds on `Moved` (`use_after_move`) or `Uninit`
    (`use_uninitialized`).
 3. An exclusive loan is the only live loan on its target

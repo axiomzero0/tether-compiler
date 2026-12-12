@@ -74,8 +74,16 @@ struct Pipeline {
     [[nodiscard]] auto build() -> const ir::TirModule&;
 };
 
+// --- Shared TIR navigation helpers: defined once in tir_cases.cpp. ---
+auto function_at(const ir::TirModule& module, std::uint32_t index) -> const ir::TirFunction&;
+auto instruction_at(const ir::TirFunction& function, std::uint32_t block,
+                     std::uint32_t index) -> const ir::TirInstruction&;
+auto last_instruction(const ir::TirFunction& function, std::uint32_t block) -> const ir::TirInstruction&;
+auto find_const_int(const ir::TirFunction& function, std::uint64_t bits) -> const ir::TirInstruction*;
+
 // ---------------------------------------------------------------------------
-// Cases: definitions live in tir_cases.cpp; the driver table calls each one.
+// Cases: definitions live in tir_cases.cpp, tir_cases_loop.cpp, and
+// tir_cases_generic.cpp; the driver table calls each one.
 // ---------------------------------------------------------------------------
 
 auto case_checked_add_panic_site() -> void;
@@ -91,5 +99,9 @@ auto case_all_blocks_terminated() -> void;
 auto case_enum_variant_match_chain() -> void;
 auto case_impl_method_call_receiver() -> void;
 auto case_for_counted_loop() -> void;
+auto case_for_continue_latch() -> void;
+auto case_generic_specializes_instance() -> void;
+auto case_generic_dedup_and_exclusion() -> void;
+auto case_generic_nested_specialization() -> void;
 
 } // namespace tether::ir_test::tir

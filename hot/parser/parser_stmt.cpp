@@ -360,7 +360,7 @@ auto Parser::parse_array_expr() noexcept -> Expr* {
 // CEP:WHAT: Builds a range expression over an already-parsed begin; the caller has consumed the `..` / `..=` operator.
 // CEP:WHY: ranges bind at assignment level with a tightly bound end operand, so comparisons stay inside the range.
 // CEP:STATUS: complete
-// CEP:FAILURE: a missing end operand propagates null; the inclusive flag rides Expr::flags bit k_range_inclusive_flag.
+// CEP:FAILURE: a missing end operand propagates null; the inclusive flag rides Expr::flags bit expr_flags::k_range_inclusive.
 // CEP:ASSUMES: the operator token is already consumed; the end binds at logical-or level so comparisons stay inside the end.
 // CEP:COST: O(end operand).
 // CEP:EVIDENCE: for-in range case in the parser tests.

@@ -16,6 +16,7 @@
 #include <string_view>
 #include <utility>
 
+#include "tether/core/limits.hpp"
 #include "tether/sema/names.hpp"
 
 namespace tether::ir {
@@ -83,29 +84,57 @@ auto decode_repr_attribute(const ast::Attribute& attribute, NameTextResolver res
 // Function assembly.
 // ---------------------------------------------------------------------------
 
-// CEP:WHAT: Lowers one checked function into a TirFunction with assembled blocks and panic epilogues.
-// CEP:WHY: This is the per-function entry point that binds parameters, lowers the body, and assembles arena-backed blocks with entry-hoisted allocas; extern declarations carry an empty entry block.
+// CEP:WHAT: Lowers one function entry (plain function, extern declaration, or generic instance) into a TirFunction with assembled blocks and panic epilogues.
+// CEP:WHY: This is the per-function entry point that binds parameters, lowers the body, and assembles arena-backed blocks with entry-hoisted allocas; extern declarations carry an empty entry block; a generic instance installs its resolved generic bindings first so every type expression inside the body substitutes the concrete arguments (monomorphization, TTH-014 section 9.6).
 // CEP:STATUS: complete
 // CEP:FAILURE: diagnostics for unresolvable types or unsupported constructs; returns null on arena exhaustion.
-// CEP:ASSUMES: the borrow checker accepted the body; the type checker guarantees non-unit bodies either return explicitly or diverge, so fall-through lowers to unreachable.
+// CEP:ASSUMES: the borrow checker accepted the body; the type checker guarantees non-unit bodies either return explicitly or diverge, so fall-through lowers to unreachable; an instance's entry carries instance_args matching the original's generic_count; method_target and effects_fallback come from the original's checked model for instances, the entry's own model for plain functions.
 // CEP:COST: O(AST size) with one arena allocation per instruction.
-// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp; conformance positive case.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp; tests/unit/ir/tir_cases_generic.cpp; conformance positive case.
 // CEP:ID: TIR-122
-[[nodiscard]] auto TirBuilder::FunctionState::lower_function(
-    const sema::FunctionModel& model) noexcept -> TirFunction* {
-    decl = model.decl;
+[[nodiscard]] auto TirBuilder::FunctionState::assemble_function(
+    const FunctionEntry& entry, const sema::Type* method_target,
+    std::uint32_t effects_fallback) noexcept -> TirFunction* {
+    decl = entry.decl;
     function = arena->make<TirFunction>();
     if (function == nullptr || decl == nullptr) {
         arena_failed = true;
         return nullptr;
     }
+    // Monomorphization: an instance's resolved arguments bind the body's
+    // generic parameter names for the whole lowering (resolve_type consults
+    // generic_bindings); plain functions keep an empty binding set.
+    generic_bindings.clear();
+    if (entry.is_instance && !entry.instance_args.empty()) {
+        for (std::uint32_t slot = 0U; slot < decl->generic_count; slot += 1U) {
+            const ast::GenericParam* param = decl->generics != nullptr
+                ? decl->generics[slot] : nullptr;
+            if (param == nullptr) {
+                continue;
+            }
+            generic_bindings.emplace_back(param->name_id, entry.instance_args[slot]);
+        }
+        instantiation_depth = entry.instantiation_depth;
+    } else {
+        instantiation_depth = 0U;
+    }
     function->name_id = decl->name_id;
-    function->effects_mask = decl->effects_mask != 0 ? decl->effects_mask : model.effects_mask;
+    function->effects_mask = decl->effects_mask != 0 ? decl->effects_mask : effects_fallback;
     function->is_extern = decl->is_extern;
     function->is_exported = !decl->is_extern;
-    function->return_type = model.return_type != nullptr
-                                ? tir_type_from_sema(*model.return_type)
-                                : resolve_type(decl->return_type);
+    function->return_type = resolve_type(decl->return_type);
+    function->is_instance = entry.is_instance;
+    if (entry.is_instance && !entry.instance_args.empty()) {
+        function->instance_arg_count = static_cast<std::uint32_t>(entry.instance_args.size());
+        function->instance_args = arena_array<TirType>(*arena, entry.instance_args.size());
+        if (function->instance_args == nullptr) {
+            arena_failed = true;
+            return nullptr;
+        }
+        for (std::size_t slot = 0; slot < entry.instance_args.size(); slot += 1U) {
+            function->instance_args[slot] = entry.instance_args[slot];
+        }
+    }
 
     function->param_count = decl->param_count;
     function->params = arena_array<TirParam*>(*arena, decl->param_count);
@@ -126,12 +155,12 @@ auto decode_repr_attribute(const ast::Attribute& attribute, NameTextResolver res
             arena_failed = true;
             return nullptr;
         }
-        // Self receivers carry no written type; the impl target from the
-        // checked model types them (ref receivers take the target by value
-        // because 0.1 TIR references are plain values on the value stack).
+        // Self receivers carry no written type; the impl target types them
+        // (ref receivers take the target by value because 0.1 TIR references
+        // are plain values on the value stack).
         const TirType type = param->is_self
-            ? (model.method_target != nullptr ? tir_type_from_sema(*model.method_target)
-                                              : resolve_type(param->type))
+            ? (method_target != nullptr ? tir_type_from_sema(*method_target)
+                                        : resolve_type(param->type))
             : resolve_type(param->type);
         tir_param->name_id = param->name_id;
         tir_param->value = fresh_value(type);
@@ -421,10 +450,15 @@ auto TirBuilder::build(const sema::CheckedProgram& program) noexcept -> bool {
     }
     populate_module_structs();
 
+    // Signatures: every declared entry resolves its return and parameter
+    // types once, up front. A generic original resolves nothing — its
+    // signature lives only through its instances (which re-resolve under
+    // their own bindings at mint time), so an unbound type parameter never
+    // reaches the diagnostic path.
     for (std::uint32_t index = 0; index < program.function_count; ++index) {
         const sema::FunctionModel& model = program.functions[index];
         FunctionState::FunctionEntry& entry = st.functions[index];
-        if (entry.decl != nullptr) {
+        if (entry.decl != nullptr && !st.entry_is_generic_original(entry)) {
             entry.return_type = model.return_type != nullptr
                                     ? st.tir_type_from_sema(*model.return_type)
                                     : st.resolve_type(entry.decl->return_type);
@@ -434,6 +468,54 @@ auto TirBuilder::build(const sema::CheckedProgram& program) noexcept -> bool {
                                                 ? st.resolve_type(decl_param->type)
                                                 : TirType{});
             }
+        }
+    }
+
+    // Monomorphization seed: plain functions, externs, and generic originals
+    // enter the lowering worklist in declaration order (deterministic); a
+    // generic original's body lowering still runs (its own view of itself
+    // never enters the module, but nested generic calls inside other
+    // originals may reference it). Instances minted later at call sites
+    // append to the same queue.
+    for (std::uint32_t index = 0; index < program.function_count; ++index) {
+        FunctionState::FunctionEntry& entry = st.functions[index];
+        if (entry.decl == nullptr) {
+            continue;
+        }
+        if (st.entry_is_generic_original(entry)) {
+            continue;
+        }
+        entry.module_index = static_cast<std::int32_t>(st.next_module_index);
+        st.next_module_index += 1U;
+        st.lowering_queue.push_back(entry.index);
+    }
+
+    module_.function_count = 0;
+    // Worklist drain by cursor: instance mints append to the queue while a
+    // body lowers, and the cursor picks them up in mint order (deterministic;
+    // O(1) per pop instead of an O(n) front erase).
+    for (std::size_t queued = 0; queued < st.lowering_queue.size(); ++queued) {
+        const std::uint32_t entry_index = st.lowering_queue[queued];
+        FunctionState::FunctionEntry& entry = st.functions[entry_index];
+        if (entry.decl == nullptr) {
+            continue;
+        }
+        // The module slot is copied before the body lowers: a nested mint
+        // during the body appends to the entry table and can reallocate it,
+        // so no entry reference may outlive assemble_function.
+        const std::int32_t module_slot = entry.module_index;
+        const sema::FunctionModel* original_model = nullptr;
+        const sema::Type* method_target = nullptr;
+        std::uint32_t effects_fallback = 0;
+        if (entry.is_instance) {
+            original_model = program.functions != nullptr
+                ? &program.functions[entry.original_index] : nullptr;
+        } else if (entry.index < program.function_count) {
+            original_model = &program.functions[entry.index];
+        }
+        if (original_model != nullptr) {
+            method_target = original_model->method_target;
+            effects_fallback = original_model->effects_mask;
         }
         st.decl = nullptr;
         st.function = nullptr;
@@ -448,20 +530,23 @@ auto TirBuilder::build(const sema::CheckedProgram& program) noexcept -> bool {
             st.panic_block_ids[slot] = 0;
             st.panic_block_used[slot] = false;
         }
-        TirFunction* built = st.lower_function(model);
-        if (built == nullptr) {
+        TirFunction* built = st.assemble_function(entry, method_target, effects_fallback);
+        if (built == nullptr || st.arena_failed) {
             emit(core::DiagId::driver_capacity_exceeded);
             return false;
         }
         if (module_.functions == nullptr) {
-            module_.function_count = program.function_count;
-            module_.functions = arena_array<TirFunction*>(*arena_, program.function_count);
+            // Upper bound: declared entries plus one slot per instantiation
+            // mint (each mint reserves exactly one slot at mint time).
+            module_.functions = arena_array<TirFunction*>(
+                *arena_, program.function_count + core::k_max_instantiations);
+            if (module_.functions == nullptr) {
+                emit(core::DiagId::driver_capacity_exceeded);
+                return false;
+            }
         }
-        if (module_.functions == nullptr) {
-            emit(core::DiagId::driver_capacity_exceeded);
-            return false;
-        }
-        module_.functions[index] = built;
+        module_.functions[module_slot] = built;
+        module_.function_count = st.next_module_index;
     }
     if (st.arena_failed) {
         emit(core::DiagId::driver_capacity_exceeded);

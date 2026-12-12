@@ -358,24 +358,12 @@ auto substitute_generic(TypeCheckState& state, const Type* type, const GenericSu
 // CEP:WHY: No inference means every generic call names its arguments; unsatisfied bounds fail here (TTH-003-OQ-009).
 // CEP:STATUS: complete
 // CEP:FAILURE: emits type_generic_argument_required for missing args and type_mismatch for unsatisfied bounds.
-// CEP:ASSUMES: the caller installed the callee's generic scope and restores it afterwards; expr.as_type carries the explicit list.
+// CEP:ASSUMES: the caller resolved the explicit argument list under its own scope and installed the callee's generic scope for the count and bounds validation, restoring it afterwards; expr.as_type carries the explicit list.
 // CEP:COST: O(generic parameters x bounds x impls).
 // CEP:EVIDENCE: generic call tests.
 auto check_generic_arguments(TypeCheckState& state, const ast::Expr& expr, const ast::FnDecl& decl,
-                             GenericSubstitution& substitution) noexcept -> void {
-    Type* arguments[core::k_max_generic_depth]{};
-    std::uint32_t supplied = 0U;
-    if (expr.as_type != nullptr) {
-        for (std::uint32_t index = 0U; index < expr.as_type->arg_count && supplied < core::k_max_generic_depth; index += 1U) {
-            arguments[supplied] = expr.as_type->args[index] != nullptr
-                ? canonical_type(state, *expr.as_type->args[index]) : state.error_type;
-            supplied += 1U;
-        }
-        if (supplied == 0U && expr.as_type->kind != ast::NodeKind::type_generic) {
-            arguments[0] = canonical_type(state, *expr.as_type);
-            supplied = 1U;
-        }
-    }
+                             GenericSubstitution& substitution,
+                             Type** arguments, std::uint32_t supplied) noexcept -> void {
     const std::uint32_t wanted = static_cast<std::uint32_t>(state.generic_params.size());
     if (supplied != wanted) {
         emit_diag(state, core::DiagId::type_generic_argument_required, expr.range);
@@ -429,6 +417,25 @@ auto check_call_expression(TypeCheckState& state, const ast::Expr& expr, const T
             GenericSubstitution substitution{};
             Type* return_type = function->return_type;
             if (decl != nullptr && decl->generic_count != 0U) {
+                // Resolve the explicit generic arguments under the CALLER's
+                // scope first: an argument may name one of the caller's own
+                // generic parameters (nested specialization), which the
+                // callee's scope cannot see (monomorphization chains).
+                Type* call_arguments[core::k_max_generic_depth]{};
+                std::uint32_t call_supplied = 0U;
+                if (expr.as_type != nullptr) {
+                    for (std::uint32_t index = 0U;
+                         index < expr.as_type->arg_count && call_supplied < core::k_max_generic_depth;
+                         index += 1U) {
+                        call_arguments[call_supplied] = expr.as_type->args[index] != nullptr
+                            ? canonical_type(state, *expr.as_type->args[index]) : state.error_type;
+                        call_supplied += 1U;
+                    }
+                    if (call_supplied == 0U && expr.as_type->kind != ast::NodeKind::type_generic) {
+                        call_arguments[0] = canonical_type(state, *expr.as_type);
+                        call_supplied = 1U;
+                    }
+                }
                 const std::vector<GenericParamInfo> saved = state.generic_params;
                 state.generic_params.clear();
                 for (std::uint32_t index = 0U; index < decl->generic_count; index += 1U) {
@@ -437,7 +444,8 @@ auto check_call_expression(TypeCheckState& state, const ast::Expr& expr, const T
                         state.generic_params.push_back(GenericParamInfo{param->name_id, param->is_const});
                     }
                 }
-                check_generic_arguments(state, expr, *decl, substitution);
+                check_generic_arguments(state, expr, *decl, substitution,
+                                        call_arguments, call_supplied);
                 Type* parameters[core::k_max_generic_depth]{};
                 std::uint32_t count = 0U;
                 for (std::uint32_t index = 0U; index < decl->param_count && count < core::k_max_generic_depth; index += 1U) {

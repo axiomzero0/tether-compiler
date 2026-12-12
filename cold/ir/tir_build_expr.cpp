@@ -341,7 +341,7 @@ struct ArithPlan {
 // CEP:WHY: Integer negation of the minimum value overflows, so it reuses the checked-subtract panic path; move marks an ownership transfer through move_value.
 // CEP:STATUS: complete
 // CEP:FAILURE: unsupported operators and non-place address-of targets emit lower_unsupported_construct.
-// CEP:ASSUMES: deref operands are pointer/reference typed with an element type; addr_of applies to cell-backed locals only.
+// CEP:ASSUMES: deref operands are pointer/reference typed with an element type; addr_of reads the operand place (cell-backed locals and direct bindings alike), so the address names the operand slot.
 // CEP:COST: O(1) instructions per operator.
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp unary and move cases.
 // CEP:ID: TIR-137

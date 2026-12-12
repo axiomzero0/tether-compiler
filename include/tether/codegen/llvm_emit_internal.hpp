@@ -127,6 +127,7 @@ public:
 
 private:
     auto declare_panic_and_externs() noexcept -> void;
+    [[nodiscard]] auto declare_function(const ir::TirFunction& function, std::uint32_t index) noexcept -> bool;
     [[nodiscard]] auto emit_function(const ir::TirFunction& function, std::uint32_t index) noexcept -> bool;
     [[nodiscard]] auto emit_instruction(const ir::TirInstruction& instruction) noexcept -> bool;
     [[nodiscard]] auto resolve_cells() noexcept -> bool;

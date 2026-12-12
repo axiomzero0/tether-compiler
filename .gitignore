@@ -6,3 +6,4 @@ build-scratch/
 compile_commands.json
 tools/cep_lint/build/
 /core
+hello.tth.obligations/

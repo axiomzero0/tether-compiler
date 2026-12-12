@@ -275,6 +275,8 @@ auto Parser::parse_postfix(bool allow_struct_literal) noexcept -> Expr* {
             call->callee = expr;
             call->args = args;
             call->arg_count = count;
+            // The callee's ::<T> list rides as_type onto the call node: sema reads the call's field.
+            call->as_type = expr->as_type;
             expr = call;
             break;
         }

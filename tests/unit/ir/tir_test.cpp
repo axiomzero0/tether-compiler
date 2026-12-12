@@ -315,6 +315,10 @@ const tether::test::CheckCase kCheckCases[] = {
     {"enum_variant_match_chain", case_enum_variant_match_chain},
     {"impl_method_call_receiver", case_impl_method_call_receiver},
     {"for_counted_loop", case_for_counted_loop},
+    {"for_continue_latch", case_for_continue_latch},
+    {"generic_specializes_instance", case_generic_specializes_instance},
+    {"generic_dedup_and_exclusion", case_generic_dedup_and_exclusion},
+    {"generic_nested_specialization", case_generic_nested_specialization},
 };
 
 }
@@ -325,7 +329,7 @@ const tether::test::CheckCase kCheckCases[] = {
 // CEP:FAILURE: a failed assertion inside a case aborts the program before the summary line prints.
 // CEP:ASSUMES: kCheckCases lists every case function of this program exactly once.
 // CEP:COST: one printf per case.
-// CEP:EVIDENCE: the "passed 10 tir cases" summary line of this binary.
+// CEP:EVIDENCE: the "passed 16 tir cases" summary line of this binary.
 auto main() -> int {
     for (const tether::test::CheckCase& entry : kCheckCases) {
         entry.run();

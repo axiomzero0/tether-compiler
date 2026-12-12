@@ -100,6 +100,7 @@ add_library(tether_lib STATIC
     cold/ir/tir_build_expr.cpp
     cold/ir/tir_build_value.cpp
     cold/ir/tir_build_control.cpp
+    cold/ir/tir_build_generic.cpp
     cold/ir/tir_build_flow.cpp
     cold/codegen/llvm_emit.cpp
     cold/codegen/llvm_emit_module.cpp
@@ -169,6 +170,13 @@ foreach(SPLIT_TEST IN ITEMS
     string(REPLACE "_cases" "_test" test_name "${test_name}")
     target_sources(unit_${test_name} PRIVATE "${SPLIT_TEST}")
 endforeach()
+
+# The counted-loop family and the monomorphization cases outgrew
+# tir_cases.cpp's atomic-file line budget; they stay in the same namespace
+# and header contract as the parent cases file.
+target_sources(unit_tir_test PRIVATE
+    tests/unit/ir/tir_cases_loop.cpp
+    tests/unit/ir/tir_cases_generic.cpp)
 
 set_target_properties(unit_codegen_test PROPERTIES LINK_LIBRARIES "tether_lib;${TETHER_LLVM_LIBS}")
 set_target_properties(unit_tir_test PROPERTIES LINK_LIBRARIES "tether_lib;${TETHER_LLVM_LIBS}")

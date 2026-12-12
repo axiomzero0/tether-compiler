@@ -18,9 +18,12 @@ namespace tether::config {
 // its rejection is a named diagnostic, never a silent miscompile.
 namespace feature {
 
-// Monomorphized generic instantiation (TTH-014): the checker validates
-// generic bodies generically; TIR lowers declarations without substitution.
-inline constexpr bool generic_instantiation = false;
+// Monomorphized generic instantiation (TTH-014 section 9.6): ON — the TIR
+// lowers every generic function only as concrete call-site specializations
+// (instances deduped on the resolved explicit arguments, bounded by
+// core::k_max_instantiations); uninstantiated originals never enter the
+// module.
+inline constexpr bool generic_instantiation = true;
 
 // Tagged-union payload extraction in match arms (TTH-003 section 8.3):
 // payload-bearing variant arms gate with lower_unsupported_construct.

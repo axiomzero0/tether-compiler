@@ -368,13 +368,13 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     return error;
 }
 
-// CEP:WHAT: Lowers a direct call to a module function or an extern "C" declaration.
-// CEP:WHY: Module calls carry callee_id = index into TirModule.functions; extern declarations carry callee_id = position in the extern table from 1; both keep argument evaluation in source order.
+// CEP:WHAT: Lowers a direct call to a module function, a generic instance, or an extern "C" declaration.
+// CEP:WHY: Module calls carry callee_id = the callee's slot in TirModule.functions; a generic call specializes at the site so the callee_id binds to the instance's minted slot (monomorphization, TTH-014 section 9.6); extern declarations carry callee_id = position in the extern table from 1; argument evaluation stays in source order.
 // CEP:STATUS: complete
-// CEP:FAILURE: unknown callees emit name_undefined; arity mismatches emit type_mismatch.
-// CEP:ASSUMES: the module function table and extern table were registered in declaration order before lowering.
-// CEP:COST: O(arguments) plus one call instruction.
-// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp extern and direct-call cases.
+// CEP:FAILURE: unknown callees emit name_undefined; arity mismatches emit type_mismatch; missing generic arguments emit type_generic_argument_required; budget exhaustion reports driver_capacity_exceeded through the instance mint.
+// CEP:ASSUMES: the module function table and extern table were registered before lowering; every generic call carries its explicit arguments on the call node (the parser's ::<T> postfix attaches them there); nested mints during the argument walk may grow the entry table, so callee facts are copied before the walk.
+// CEP:COST: O(arguments) plus one call instruction plus O(instances) dedup scan per generic site.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp extern and direct-call cases; tests/unit/ir/tir_cases_generic.cpp monomorphization cases.
 // CEP:ID: TIR-141
 [[nodiscard]] auto TirBuilder::FunctionState::lower_call(const ast::Expr& expr) noexcept
     -> ExprResult {
@@ -383,15 +383,56 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
          expr.callee->kind != ast::NodeKind::expr_path)) {
         return lower_unsupported(expr);
     }
-    const FunctionEntry* callee = find_function(expr.callee->name_id);
-    if (callee == nullptr) {
-        return lower_intrinsic_call(expr, resolve_text(expr.callee->name_id));
-    }
-    if (expr.arg_count != static_cast<std::uint32_t>(callee->param_types.size())) {
-        fail(core::DiagId::type_mismatch, expr.range);
-        ExprResult error{};
-        error.type.kind = sema::TypeKind::error;
-        return error;
+    // Monomorphization (TTH-014 section 9.6): a call naming a generic
+    // original specializes at this site — the explicit generic arguments
+    // resolve onto concrete TIR types, the instance (shared across sites
+    // by dedup) is minted or found, and the call binds to the instance.
+    // Every callee fact is copied into locals BEFORE the argument walk:
+    // nested mints inside argument expressions append to the entry table
+    // and can reallocate it, so no entry pointer may outlive the walk.
+    bool callee_is_extern = false;
+    std::uint32_t callee_id = 0;
+    std::vector<TirType> callee_param_types{};
+    TirType callee_return_type{};
+    {
+        const FunctionEntry* callee = find_function(expr.callee->name_id);
+        if (callee == nullptr) {
+            return lower_intrinsic_call(expr, resolve_text(expr.callee->name_id));
+        }
+        if (entry_is_generic_original(*callee)) {
+            const std::optional<std::vector<TirType>> instance_args =
+                resolve_instance_args(expr, *callee->decl);
+            if (!instance_args.has_value()) {
+                fail(core::DiagId::type_generic_argument_required, expr.range);
+                ExprResult error{};
+                error.type.kind = sema::TypeKind::error;
+                return error;
+            }
+            callee = instance_for(callee->index, *instance_args,
+                                  instantiation_depth + 1U);
+            if (callee == nullptr) {
+                ExprResult error{};
+                error.type.kind = sema::TypeKind::error;
+                return error;
+            }
+        }
+        callee_is_extern = callee->is_extern;
+        // call_direct.callee_id is the callee's module slot
+        // (TirModule.functions index): plain functions take their
+        // seed-assigned slot, generic instances the slot minted for the
+        // specialization — the table index and the module slot diverge once
+        // generic originals stop entering the module.
+        callee_id = callee->is_extern
+            ? callee->extern_callee_id
+            : static_cast<std::uint32_t>(callee->module_index);
+        callee_param_types = callee->param_types;
+        callee_return_type = callee->return_type;
+        if (expr.arg_count != static_cast<std::uint32_t>(callee_param_types.size())) {
+            fail(core::DiagId::type_mismatch, expr.range);
+            ExprResult error{};
+            error.type.kind = sema::TypeKind::error;
+            return error;
+        }
     }
     TirValue* args = expr.arg_count == 0
                          ? nullptr
@@ -404,16 +445,14 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
         return error;
     }
     for (std::uint32_t index = 0; index < expr.arg_count; ++index) {
-        const ExprResult arg = lower_expr_at(*expr.args[index], callee->param_types[index]);
+        const ExprResult arg = lower_expr_at(*expr.args[index], callee_param_types[index]);
         new (args + index) TirValue{arg.value};
     }
     ExprResult result{};
-    result.type = callee->return_type;
+    result.type = callee_return_type;
     result.is_void = result.type.kind == sema::TypeKind::unit;
-    const std::uint32_t callee_id =
-        callee->is_extern ? callee->extern_callee_id : callee->index;
-    const TirOpcode opcode = callee->is_extern ? TirOpcode::call_extern : TirOpcode::call_direct;
-    result.value = emit_call_shape(opcode, callee_id, args, expr.arg_count, callee->return_type);
+    const TirOpcode opcode = callee_is_extern ? TirOpcode::call_extern : TirOpcode::call_direct;
+    result.value = emit_call_shape(opcode, callee_id, args, expr.arg_count, callee_return_type);
     return result;
 }
 
@@ -477,9 +516,29 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
 // CEP:ID: TIR-144
 [[nodiscard]] auto TirBuilder::FunctionState::lower_impl_method_call(const ast::Expr& expr) noexcept
     -> ExprResult {
-    const FunctionEntry* callee = find_method(expr.name_id);
-    if (callee == nullptr) {
-        return lower_unsupported(expr);
+    // Callee facts are copied before the receiver and argument walks: a
+    // nested generic mint inside either walk appends to the entry table and
+    // may reallocate it, so no entry pointer may outlive the walks.
+    std::uint32_t callee_id = 0;
+    bool has_self_param = false;
+    std::vector<TirType> callee_param_types{};
+    TirType callee_return_type{};
+    {
+        const FunctionEntry* callee = find_method(expr.name_id);
+        if (callee == nullptr) {
+            return lower_unsupported(expr);
+        }
+        // Honest gate: a generic METHOD has no 0.1 lowering path (method
+        // resolution goes through the receiver's concrete impl target, and
+        // the 0.1 impl surface declares no generic methods); it never enters
+        // the module, exactly like an uninstantiated generic function.
+        if (entry_is_generic_original(*callee)) {
+            return lower_unsupported(expr);
+        }
+        callee_id = static_cast<std::uint32_t>(callee->module_index);
+        has_self_param = callee->has_self_param;
+        callee_param_types = callee->param_types;
+        callee_return_type = callee->return_type;
     }
     const ExprResult receiver = lower_expr_at(*expr.callee, TirType{});
     if (receiver.is_void || receiver.value.id == 0) {
@@ -491,8 +550,8 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     // skipped when counting because the receiver fills it.
     const std::uint32_t explicit_count = expr.arg_count;
     const std::uint32_t declared_params = static_cast<std::uint32_t>(
-        callee->param_types.size());
-    const std::uint32_t expected_count = callee->has_self_param
+        callee_param_types.size());
+    const std::uint32_t expected_count = has_self_param
         ? declared_params - 1U : declared_params;
     if (explicit_count != expected_count) {
         fail(core::DiagId::type_mismatch, expr.range);
@@ -512,21 +571,24 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
         return error;
     }
     std::uint32_t slot = 0U;
-    if (callee->has_self_param) {
+    if (has_self_param) {
         new (args + slot) TirValue{receiver.value};
         slot += 1U;
     }
     for (std::uint32_t index = 0U; index < explicit_count; index += 1U) {
         const ExprResult arg = lower_expr_at(*expr.args[index],
-                                             callee->param_types[slot]);
+                                             callee_param_types[slot]);
         new (args + slot) TirValue{arg.value};
         slot += 1U;
     }
     ExprResult result{};
-    result.type = callee->return_type;
+    result.type = callee_return_type;
     result.is_void = result.type.kind == sema::TypeKind::unit;
-    result.value = emit_call_shape(TirOpcode::call_direct, callee->index, args, total,
-                                  callee->return_type);
+    // call_direct.callee_id is the callee's module slot (TirModule.functions
+    // index): methods take their seed-assigned slot — the table index and
+    // the module slot diverge once generic originals stop entering the module.
+    result.value = emit_call_shape(TirOpcode::call_direct, callee_id, args, total,
+                                  callee_return_type);
     return result;
 }
 

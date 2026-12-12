@@ -135,10 +135,17 @@ auto walk_expr(BorrowState& state, const ast::Expr& expr, WalkMode mode) noexcep
     }
     case ast::NodeKind::expr_return: {
         // Return values ride lhs with rhs as fallback, matching the parser's
-        // return form and the TIR lowering convention.
+        // return form and the TIR lowering convention. The value leaves the
+        // function, so a whole-binding return is a terminal action: the slot
+        // moves out (TTH-004 section 10.1, function return). Projections and
+        // computed values keep read semantics on their base — returning a
+        // field does not consume the owner, which must still reach its own
+        // terminal action.
         const ast::Expr* value = expr.lhs != nullptr ? expr.lhs : expr.rhs;
         if (value != nullptr) {
-            walk_expr(state, *value, kModeRead);
+            const bool whole_binding = value->kind == ast::NodeKind::expr_ident
+                || value->kind == ast::NodeKind::expr_path;
+            walk_expr(state, *value, whole_binding ? kModeMove : kModeRead);
         }
         state.diverged = true;
         break;
@@ -395,14 +402,25 @@ auto walk_call(BorrowState& state, const ast::Expr& call, WalkMode mode) noexcep
         }
         return;
     }
-    // Ordinary calls: callee read, arguments read (explicit moves handled by the
-    // move unary inside the argument expressions).
+    // Ordinary calls: callee read; a whole-binding argument of a non-copy
+    // type MOVES into the callee (ownership transfers per TTH-004 section
+    // 10.1's consuming-operation terminal action), while copy types and
+    // projections keep read semantics; explicit move unaries inside argument
+    // expressions stay authoritative.
     if (call.callee != nullptr) {
         walk_expr(state, *call.callee, kModeRead);
     }
     for (std::uint32_t index = 0; index < call.arg_count; index += 1U) {
         if (call.args != nullptr && call.args[index] != nullptr) {
-            walk_expr(state, *call.args[index], kModeRead);
+            const ast::Expr& argument = *call.args[index];
+            const bool whole_binding = argument.kind == ast::NodeKind::expr_ident
+                || argument.kind == ast::NodeKind::expr_path;
+            bool argument_moves = false;
+            if (whole_binding) {
+                const std::uint32_t slot_id = find_slot(state, argument.name_id);
+                argument_moves = slot_id != kNoSlot && !slot_is_copy(state, slot_id);
+            }
+            walk_expr(state, argument, argument_moves ? kModeMove : kModeRead);
         }
     }
 }
