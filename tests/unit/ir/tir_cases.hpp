@@ -90,5 +90,6 @@ auto case_deterministic_rebuild() -> void;
 auto case_all_blocks_terminated() -> void;
 auto case_enum_variant_match_chain() -> void;
 auto case_impl_method_call_receiver() -> void;
+auto case_for_counted_loop() -> void;
 
 } // namespace tether::ir_test::tir

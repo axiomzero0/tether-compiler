@@ -661,6 +661,7 @@ struct TirBuilder::FunctionState {
                                                  std::uint64_t& out_discriminant) const noexcept
         -> bool;
     [[nodiscard]] auto lower_loop_expr(const ast::Expr& expr) noexcept -> ExprResult;
+    [[nodiscard]] auto lower_for_counted(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_break(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_continue(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_return(const ast::Expr& expr) noexcept -> ExprResult;

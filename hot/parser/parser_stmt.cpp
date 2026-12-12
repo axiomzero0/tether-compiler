@@ -373,7 +373,7 @@ auto Parser::parse_range_expr(Expr* begin, bool inclusive) noexcept -> Expr* {
     }
     range->lhs = begin;
     range->rhs = end;
-    range->flags = inclusive ? k_range_inclusive_flag : 0U;
+    range->flags = inclusive ? expr_flags::k_range_inclusive : 0U;
     return range;
 }
 }

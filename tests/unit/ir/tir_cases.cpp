@@ -559,6 +559,12 @@ constexpr std::uint32_t kCallerFunctionIndex = 1U;
 constexpr std::uint64_t kReceiverConstant = 10U;
 constexpr std::uint64_t kOperandConstant = 5U;
 
+// Fixture indexes and constants of the counted-loop case.
+constexpr std::uint32_t kSumFunctionIndex = 0U;
+constexpr std::uint32_t kOneLoopTest = 1U;
+constexpr std::uint32_t kOneCounterIncrement = 1U;
+constexpr std::uint64_t kCounterStep = 1U;
+
 // CEP:ID: TEST-12
 // CEP:WHAT: A payload-less enum variant match lowers to cmp_eq comparisons against the declared discriminants of the named variants.
 // CEP:WHY: Variant arms are the enum's decision surface (TTH-003 section 8.3); qualified Color::Red paths resolve to the variant name in the flat 0.1 space and compare the scrutinee against discriminant constants.
@@ -649,6 +655,65 @@ void case_impl_method_call_receiver() {
     assert(receiver_const != nullptr && operand_const != nullptr);
     assert(call->args[0].id == receiver_const->result.id);
     assert(call->args[1].id == operand_const->result.id);
+}
+
+// CEP:ID: TEST-14
+// CEP:WHAT: A for loop over an integer range lowers to a counted loop: a counter cell, a cmp_lt header test against the upper bound, a pattern binding of the current index, and a wrapping counter increment on the back edge.
+// CEP:WHY: The 0.1 counted-loop family needs no iterator trait (TTH-016-OQ-022); the endpoints come from the range expression and the counter advances by one per iteration.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert aborts the binary before the case's pass line prints.
+// CEP:ASSUMES: exclusive range; the body reads the bound index exactly once.
+// CEP:COST: one pipeline pass over one counted loop.
+// CEP:EVIDENCE: the pass line "for_counted_loop" printed by this program's main.
+void case_for_counted_loop() {
+    Pipeline pipeline("fn sum(limit: u32) -> u32 effects { panic } {\n"
+                      "    let mut total: u32 = 0_u32;\n"
+                      "    for i in 0_u32..limit {\n"
+                      "        total = total + i;\n"
+                      "    }\n"
+                      "    return total;\n"
+                      "}\n");
+    const ir::TirModule& module = pipeline.build();
+    const ir::TirFunction& function = function_at(module, kSumFunctionIndex);
+    // The header compares the loaded counter against the upper bound.
+    std::uint32_t lt_sites = 0U;
+    const ir::TirInstruction* upper = nullptr;
+    for (std::uint32_t block = 0U; block < function.block_count; block += 1U) {
+        for (std::uint32_t index = 0U; index < function.blocks[block]->instruction_count; index += 1U) {
+            const ir::TirInstruction& instruction = instruction_at(function, block, index);
+            if (instruction.opcode == ir::TirOpcode::cmp_lt
+                && instruction.result.type.kind == sema::TypeKind::bool_) {
+                lt_sites += 1U;
+                upper = &instruction;
+            }
+        }
+    }
+    assert(lt_sites == kOneLoopTest);
+    assert(upper != nullptr && upper->lhs.id != 0U && upper->rhs.id != 0U);
+    // The back edge increments the counter by exactly one: the one wrapping_add
+    // site must read a const_int step constant of value one as its right operand.
+    // (find_const_int cannot be used here: the panic epilogue also interns a
+    // one-valued constant, so the step matches by operand reachability instead.)
+    std::uint32_t step_sites = 0U;
+    for (std::uint32_t block = 0U; block < function.block_count; block += 1U) {
+        for (std::uint32_t index = 0U; index < function.blocks[block]->instruction_count; index += 1U) {
+            const ir::TirInstruction& instruction = instruction_at(function, block, index);
+            if (instruction.opcode != ir::TirOpcode::wrapping_add) {
+                continue;
+            }
+            for (std::uint32_t other = 0U; other < function.block_count; other += 1U) {
+                for (std::uint32_t slot = 0U; slot < function.blocks[other]->instruction_count; slot += 1U) {
+                    const ir::TirInstruction& candidate = instruction_at(function, other, slot);
+                    if (candidate.opcode == ir::TirOpcode::const_int
+                        && candidate.const_bits == kCounterStep
+                        && candidate.result.id == instruction.rhs.id) {
+                        step_sites += 1U;
+                    }
+                }
+            }
+        }
+    }
+    assert(step_sites == kOneCounterIncrement);
 }
 
 } // namespace tether::ir_test::tir

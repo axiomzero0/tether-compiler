@@ -156,9 +156,8 @@ struct ArithPlan {
         return lower_match(expr);
     case ast::NodeKind::expr_loop:
     case ast::NodeKind::expr_while:
-        return lower_loop_expr(expr);
     case ast::NodeKind::expr_for:
-        return lower_unsupported(expr);
+        return lower_loop_expr(expr);
     case ast::NodeKind::expr_break:
         return lower_break(expr);
     case ast::NodeKind::expr_continue:

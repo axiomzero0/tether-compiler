@@ -22,6 +22,15 @@
 
 namespace tether::parser {
 
+// Expression-flag encodings shared by the parser (writer) and sema/TIR
+// (readers); the flags ride the open Expr::flags word.
+namespace expr_flags {
+constexpr std::uint32_t k_block_authority_memory = 0x1U;
+constexpr std::uint32_t k_block_authority_hardware = 0x2U;
+constexpr std::uint32_t k_block_authority_privileged = 0x4U;
+constexpr std::uint32_t k_range_inclusive = 0x8U;
+}  // namespace expr_flags
+
 // CEP:WHAT: Arena-backed growable list of AST nodes; two-pass builder with no reallocation.
 // CEP:WHY: CEP-0 forbids std::vector in hot code; parser child lists are variable length and must remain arena-owned.
 // CEP:CLASS: CC
@@ -99,6 +108,8 @@ public:
 
 private:
     using Token = tether::lexer::Token;
+    // Expression flag encodings live at namespace scope (expr_flags) so
+    // sema and TIR decode Expr::flags through one shared definition.
 
     // Visibility forms (TTH-002-OQ-001): form occupies the low byte; pub(in path)
     // stores the interned path id above it.
@@ -121,12 +132,6 @@ private:
     static constexpr std::uint32_t k_effect_authority_memory = 0x080U;
     static constexpr std::uint32_t k_effect_authority_hardware = 0x100U;
     static constexpr std::uint32_t k_effect_authority_privileged = 0x200U;
-
-    // unsafe(authority) block authorities (stored in Expr::flags).
-    static constexpr std::uint32_t k_block_authority_memory = 0x1U;
-    static constexpr std::uint32_t k_block_authority_hardware = 0x2U;
-    static constexpr std::uint32_t k_block_authority_privileged = 0x4U;
-    static constexpr std::uint32_t k_range_inclusive_flag = 0x8U;
 
     // Receiver encodings (Param::self_kind).
     static constexpr std::uint8_t k_self_kind_bare = 0U;

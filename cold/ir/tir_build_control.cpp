@@ -12,7 +12,14 @@
 
 #include <cstddef>
 
+#include "tether/parser/parser.hpp"
+
 namespace tether::ir {
+
+namespace {
+// Range inclusive flag mirrors the parser's encoding for ..= ranges.
+constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_inclusive;
+}  // namespace
 
 // ---------------------------------------------------------------------------
 // Logical operators and if/else.
@@ -136,7 +143,7 @@ namespace tether::ir {
 // CEP:WHAT: Lowers loop and while expressions with header, body, and merge blocks, the back edge, labeled loop contexts, and break-value join cells.
 // CEP:WHY: Loops are the only backward edges in safe Tether; break values flow through the same join protocol as if/match; labels let break/continue target enclosing loops.
 // CEP:STATUS: complete
-// CEP:FAILURE: for loops emit lower_unsupported_construct (no iterator protocol in 0.1).
+// CEP:FAILURE: malformed loops emit lower_unsupported_construct; for loops route to the counted-loop lowering when the iterable is an integer range.
 // CEP:ASSUMES: lhs=condition for while, body=body block; loop labels ride has_label/label_id.
 // CEP:COST: two blocks plus a merge per loop.
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp loop cases.
@@ -144,6 +151,10 @@ namespace tether::ir {
 [[nodiscard]] auto TirBuilder::FunctionState::lower_loop_expr(const ast::Expr& expr) noexcept
     -> ExprResult {
     const bool is_while = expr.kind == ast::NodeKind::expr_while;
+    const bool is_for = expr.kind == ast::NodeKind::expr_for;
+    if (is_for) {
+        return lower_for_counted(expr);
+    }
     const ast::Expr* condition =
         is_while ? (expr.lhs != nullptr ? expr.lhs : expr.callee) : nullptr;
     if (expr.body == nullptr || (is_while && condition == nullptr)) {
@@ -183,6 +194,109 @@ namespace tether::ir {
     }
     if (!is_while) {
         emit_unreachable();
+    }
+    ExprResult result{};
+    result.type.kind = sema::TypeKind::unit;
+    return result;
+}
+
+// CEP:WHAT: Lowers a for loop over an integer range or a plain integer bound as a counted loop with a counter cell.
+// CEP:WHY: The 0.1 counted-loop family needs no iterator trait (TTH-016-OQ-022): an integer iterable iterates 0..bound and a range iterable uses its declared endpoints, with an inclusive bound when the range carries the inclusive flag; the pattern binds the current counter value each iteration.
+// CEP:STATUS: complete
+// CEP:FAILURE: array or slice iterables, non-binding patterns, and missing endpoints emit lower_unsupported_construct.
+// CEP:ASSUMES: bind_pattern names the counter (pattern_binding) or is a wildcard; the type checker verified integer endpoints of one type; break/continue ride the loop context.
+// CEP:COST: one counter cell, one comparison, and three blocks per loop.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp counted-loop cases.
+// CEP:ID: TIR-170
+[[nodiscard]] auto TirBuilder::FunctionState::lower_for_counted(const ast::Expr& expr) noexcept
+    -> ExprResult {
+    const ast::Expr* iterable = expr.lhs;
+    if (expr.body == nullptr || iterable == nullptr) {
+        return lower_unsupported(expr);
+    }
+    const bool is_range = iterable->kind == ast::NodeKind::expr_range;
+    const ast::Expr* bound_expr = nullptr;
+    if (is_range) {
+        if (iterable->lhs == nullptr || iterable->rhs == nullptr) {
+            return lower_unsupported(expr);
+        }
+    } else {
+        bound_expr = iterable;
+    }
+    const bool has_pattern = expr.bind_pattern != nullptr
+        && expr.bind_pattern->kind == ast::NodeKind::pattern_binding;
+    const bool has_wildcard = expr.bind_pattern != nullptr
+        && expr.bind_pattern->kind == ast::NodeKind::pattern_wildcard;
+    if (expr.bind_pattern != nullptr && !has_pattern && !has_wildcard) {
+        return lower_unsupported(expr);
+    }
+    // Endpoints: an explicit range lowers both; a bare integer bound starts
+    // from a zero constant of the same type (the 0..bound reading).
+    const ExprResult end_result = lower_expr_at(
+        is_range ? *iterable->rhs : *bound_expr, TirType{});
+    if (end_result.is_void || end_result.value.id == 0) {
+        return lower_unsupported(expr);
+    }
+    ExprResult start_result{};
+    if (is_range) {
+        start_result = lower_expr_at(*iterable->lhs, end_result.type);
+        if (start_result.is_void || start_result.value.id == 0) {
+            return lower_unsupported(expr);
+        }
+    } else {
+        start_result.type = end_result.type;
+        start_result.value = emit_const_int(0U, end_result.type);
+        start_result.is_void = false;
+    }
+    // Counter cell: entry-hoisted alloca holding the current index.
+    const TirValue counter_cell = emit_alloca(end_result.type, k_flag_result_cell);
+    emit_store(counter_cell, start_result.value, 0, 0);
+    const std::uint32_t header_block = new_block();
+    const std::uint32_t body_block = new_block();
+    const std::uint32_t merge_block = new_block();
+    emit_br(header_block);
+    switch_to(header_block);
+    const TirValue current = emit_load(counter_cell, end_result.type, 0);
+    const bool inclusive = (iterable->flags & k_range_inclusive) != 0U;
+    const TirValue condition = emit_binary(
+        inclusive ? TirOpcode::cmp_le : TirOpcode::cmp_lt,
+        current, end_result.value, bool_type());
+    emit_cond_branch(condition, body_block, merge_block);
+    switch_to(body_block);
+    LoopContext context{};
+    context.break_block = merge_block;
+    context.continue_block = header_block;
+    context.label_id = expr.has_label ? expr.label_id : 0U;
+    context.defer_depth = defers.size();
+    loops.push_back(context);
+    push_scope();
+    if (has_pattern) {
+        Binding binding{};
+        binding.name_id = expr.bind_pattern->name_id;
+        binding.type = end_result.type;
+        binding.direct = true;
+        binding.value = current;
+        scopes.back().bindings.push_back(binding);
+    }
+    static_cast<void>(lower_block_value(*static_cast<const ast::Block*>(expr.body)));
+    pop_scope();
+    const bool has_cell = loops.back().has_cell;
+    const TirValue cell = loops.back().cell;
+    const TirType cell_type = loops.back().cell_type;
+    loops.pop_back();
+    if (!current_terminated) {
+        // Back edge: advance the counter before the header test.
+        const TirValue next = emit_binary(TirOpcode::wrapping_add, current,
+                                          emit_const_int(1U, end_result.type),
+                                          end_result.type);
+        emit_store(counter_cell, next, 0, 0);
+        emit_br(header_block);
+    }
+    switch_to(merge_block);
+    if (has_cell) {
+        ExprResult result = load_join_value(cell, true, cell_type);
+        result.terminated = false;
+        return result;
     }
     ExprResult result{};
     result.type.kind = sema::TypeKind::unit;

@@ -138,6 +138,21 @@ constexpr std::string_view kImplMethodSource =
     "    return base.offset(5_u32);\n"
     "}\n";
 
+// The counted-loop fixture: a for loop over an integer range accumulates
+// the bound index into a mutable total.
+constexpr std::string_view kForCountedSource =
+    "fn sum(limit: u32) -> u32 effects { panic } {\n"
+    "    let mut total: u32 = 0_u32;\n"
+    "    for i in 0_u32..limit {\n"
+    "        total = total + i;\n"
+    "    }\n"
+    "    return total;\n"
+    "}\n"
+    "\n"
+    "fn main() -> u32 effects { panic } {\n"
+    "    return sum(5_u32);\n"
+    "}\n";
+
 constexpr std::string_view kLexErrorSource =
     "fn main() -> u32 effects { panic } {\n"
     "    let bad: u32 = 1_q32;\n"
@@ -570,6 +585,29 @@ auto check_multifile_option_parse() -> void {
     assert(parsed.value().input_paths[1U] == "second.tth");
 }
 
+// CEP:ID: TEST-426
+// CEP:WHAT: proves a for loop over an integer range compiles end to end as a counted loop with the header bound test and the counter step in the emitted IR.
+// CEP:WHY: the counted-loop family is the 0.1 answer to TTH-016-OQ-022; the emitted code must show the comparison against the upper bound and the by-one advance of the counter.
+// CEP:STATUS: complete
+// CEP:FAILURE: a nonzero exit, any diagnostic, or a missing bound test and counter increment aborts through the assert contract.
+// CEP:ASSUMES: the emitted artifact is textual IR; the range is exclusive.
+// CEP:COST: one full pipeline run plus one file read.
+// CEP:EVIDENCE: icmp ult and the add of 1 in the emitted IR of this fixture.
+auto check_for_counted_loop_compiles() -> void {
+    const std::string root = unique_temp_dir("for_counted");
+    const std::string output_path = root + "_out.ll";
+    tether::core::CountingSink sink;
+    Options options{};
+    options.output_path = output_path;
+    const ExitCode code = Invocation::run_source(kForCountedSource, options, sink);
+    assert(code == ExitCode::success);
+    assert(sink.error_count() == 0U);
+    const std::string text = read_text_file(output_path);
+    assert(text.find("icmp ult i32") != std::string::npos);
+    assert(text.find("add i32") != std::string::npos);
+    drop_temp_tree(root);
+}
+
 // CEP:ID: TEST-424
 // CEP:WHAT: proves the payload-less enum-variant match compiles end to end and its IR compares the scrutinee against the declared discriminants.
 // CEP:WHY: qualified variant arms are the enum decision surface (TTH-003 section 8.3); the flat 0.1 name space resolves Color::Red to the declared variant, and lowering must emit the discriminant chain.
@@ -663,6 +701,7 @@ const tether::test::CheckCase kCheckCases[] = {
     {"stop_after_lex_boundary", check_stop_after_lex},
     {"enum_variant_match_compiles", check_enum_variant_match_compiles},
     {"impl_method_call_compiles", check_impl_method_call_compiles},
+    {"for_counted_loop_compiles", check_for_counted_loop_compiles},
 };
 
 }

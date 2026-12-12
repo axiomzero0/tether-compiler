@@ -314,6 +314,7 @@ const tether::test::CheckCase kCheckCases[] = {
     {"all_blocks_terminated", case_all_blocks_terminated},
     {"enum_variant_match_chain", case_enum_variant_match_chain},
     {"impl_method_call_receiver", case_impl_method_call_receiver},
+    {"for_counted_loop", case_for_counted_loop},
 };
 
 }

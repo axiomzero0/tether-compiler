@@ -64,6 +64,11 @@ compiler frameworks.
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build
+
+# Any host with the official release tarball instead of apt
+./scripts/setup-llvm-23.sh --tarball /path/to/LLVM-23.1.7
+cmake -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/LLVM-23.1.7
+cmake --build build
 ```
 
 With the LLVM 23.1 release tree:
