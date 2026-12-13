@@ -140,13 +140,13 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
 // Loops, labeled break/continue, return.
 // ---------------------------------------------------------------------------
 
-// CEP:WHAT: Lowers loop and while expressions with header, body, and merge blocks, the back edge, labeled loop contexts, and break-value join cells.
-// CEP:WHY: Loops are the only backward edges in safe Tether; break values flow through the same join protocol as if/match; labels let break/continue target enclosing loops.
+// CEP:WHAT: Lowers loop and while expressions with header, body, and merge blocks, the back edge, labeled loop contexts, and break-value join cells; a plain loop's header unconditionally enters the body and its merge stays open when any break targets it.
+// CEP:WHY: Loops are the only backward edges in safe Tether; break values flow through the same join protocol as if/match; labels let break/continue target enclosing loops. A plain loop has no header test, so the header must still carry a terminator (an unconditional entry branch) or the emitted module fails LLVM verification; and because only break edges enter the merge, an unbroken plain loop is honestly unreachable past its exit while a broken one keeps the merge open for those edges.
 // CEP:STATUS: complete
 // CEP:FAILURE: malformed loops emit lower_unsupported_construct; for loops route to the counted-loop lowering when the iterable is an integer range.
-// CEP:ASSUMES: lhs=condition for while, body=body block; loop labels ride has_label/label_id.
+// CEP:ASSUMES: lhs=condition for while, body=body block; loop labels ride has_label/label_id; lower_break records broke on the targeted context.
 // CEP:COST: two blocks plus a merge per loop.
-// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp loop cases.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp loop cases; the plain-loop-break unit case and conformance row.
 // CEP:ID: TIR-154
 [[nodiscard]] auto TirBuilder::FunctionState::lower_loop_expr(const ast::Expr& expr) noexcept
     -> ExprResult {
@@ -168,6 +168,13 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
         switch_to(header_block);
         const ExprResult cond = lower_expr_at(*condition, bool_type());
         emit_cond_branch(cond.value, body_block, merge_block);
+    } else {
+        // A plain loop's header has no test: the only way out is break, and
+        // the only way back is the back edge, so the header unconditionally
+        // enters the body. Without this branch the header carries no
+        // terminator and the emitted module fails LLVM verification.
+        switch_to(header_block);
+        emit_br(body_block);
     }
     switch_to(body_block);
     LoopContext context{};
@@ -182,6 +189,7 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
     const bool has_cell = loops.back().has_cell;
     const TirValue cell = loops.back().cell;
     const TirType cell_type = loops.back().cell_type;
+    const bool broke = loops.back().broke;
     loops.pop_back();
     if (!current_terminated) {
         emit_br(header_block);
@@ -193,6 +201,14 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
         return result;
     }
     if (!is_while) {
+        // A plain loop diverges unless a break left the merge block open:
+        // only break edges enter the merge, so an unbroken loop is genuinely
+        // unreachable past its exit and the terminator says so honestly.
+        if (broke) {
+            ExprResult result{};
+            result.type.kind = sema::TypeKind::unit;
+            return result;
+        }
         emit_unreachable();
     }
     ExprResult result{};
@@ -372,6 +388,7 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
         emit_store(context->cell, result.value, 0, k_flag_result_store);
     }
     run_defers_to(context->defer_depth);
+    context->broke = true;
     emit_br(context->break_block);
     ExprResult terminated{};
     terminated.type.kind = sema::TypeKind::never;

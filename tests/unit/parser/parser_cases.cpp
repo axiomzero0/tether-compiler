@@ -105,7 +105,7 @@ auto check_par004_missing_return_accepted() -> void {
     assert(fn_at(module, 0U)->body->statement_count == 1U);
 }
 
-// CEP:ID: TEST-100
+// CEP:ID: TEST-25
 // CEP:WHAT: proves PAR-005: multiplication binds tighter than addition and comparisons bind tighter than logical operators.
 // CEP:WHY: downstream stages consume binary nodes, so precedence shape must be exact.
 // CEP:STATUS: complete

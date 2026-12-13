@@ -329,6 +329,7 @@ auto TirBuilder::FunctionState::collect_enum(const ast::EnumDecl& enum_decl) noe
         record.discriminant = variant->discriminant_explicit
                                   ? variant->discriminant
                                   : static_cast<std::uint64_t>(index);
+        record.has_payload = variant->payload_count > 0U;
         entry.variants.push_back(record);
     }
     enums.push_back(std::move(entry));

@@ -80,10 +80,12 @@ auto instruction_at(const ir::TirFunction& function, std::uint32_t block,
                      std::uint32_t index) -> const ir::TirInstruction&;
 auto last_instruction(const ir::TirFunction& function, std::uint32_t block) -> const ir::TirInstruction&;
 auto find_const_int(const ir::TirFunction& function, std::uint64_t bits) -> const ir::TirInstruction*;
+auto opcode_terminates(ir::TirOpcode opcode) -> bool;
 
 // ---------------------------------------------------------------------------
-// Cases: definitions live in tir_cases.cpp, tir_cases_loop.cpp, and
-// tir_cases_generic.cpp; the driver table calls each one.
+// Cases: definitions live in tir_cases.cpp, tir_cases_loop.cpp,
+// tir_cases_generic.cpp, and tir_cases_enum.cpp; the driver table calls each
+// one.
 // ---------------------------------------------------------------------------
 
 auto case_checked_add_panic_site() -> void;
@@ -103,5 +105,7 @@ auto case_for_continue_latch() -> void;
 auto case_generic_specializes_instance() -> void;
 auto case_generic_dedup_and_exclusion() -> void;
 auto case_generic_nested_specialization() -> void;
+auto case_enum_variant_construct_const() -> void;
+auto case_plain_loop_break_header() -> void;
 
 } // namespace tether::ir_test::tir

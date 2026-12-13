@@ -156,7 +156,7 @@ auto canonical_lifetime_id(const std::string_view name, const std::uint32_t text
     return text_id;
 }
 
-// CEP:ID: PARSER-101
+// CEP:ID: PARSER-1
 // CEP:WHAT: Seeds the canonical compiler vocabulary so every names.hpp constant resolves to its declared id and user text interns at kFirstUserNameId or above.
 // CEP:WHY: Sema compares declaration, lifetime, and attribute ids against names.hpp constants, so the parser's own interner must reproduce the pipeline seeding contract exactly. External linkage because the Parser constructor (parser.cpp) calls it.
 // CEP:STATUS: complete
@@ -397,4 +397,4 @@ auto is_pattern(NodeKind kind) noexcept -> bool {
 
 }
 
-// CEP:ID: PARSER-091
+// CEP:ID: PARSER-2

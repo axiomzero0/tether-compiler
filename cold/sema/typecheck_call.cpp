@@ -93,8 +93,60 @@ auto resolve_value_name(TypeCheckState& state, std::uint32_t name_id, const core
         signature.element = function->return_type;
         return canonical_composite(state, signature, parts, count);
     }
+    if (state.name_text_resolver != nullptr) {
+        if (Type* variant = resolve_qualified_variant(state, name_id, range)) {
+            return variant;
+        }
+    }
     emit_diag(state, core::DiagId::name_undefined, range);
     return state.error_type;
+}
+
+// CEP:WHAT: Resolves a qualified enum-variant value name (Enum::Variant, interned by the parser as one joined id) to the enum's type.
+// CEP:WHY: Variant construction from source is the enum decision surface (TTH-003 section 8.3): the expression parser joins the segments around the :: separator into one id, so the value resolver must split that text back into enum and variant names and match them against the registered declarations; payload-bearing variants have no 0.1 construction form, so only the payload-less spelling resolves.
+// CEP:STATUS: complete
+// CEP:FAILURE: returns null when the name text carries no :: separator, matches no enum, matches no variant of a matching enum, or names a payload-bearing variant; the caller then emits name_undefined.
+// CEP:ASSUMES: the name-text hook resolves ids through the parser-owned interner; enum registration completed in phase one; the joined id's left segment is the enum name and the right segment the variant.
+// CEP:COST: O(enums x variants) per qualified name plus one resolver call.
+// CEP:EVIDENCE: the enum-variant construction conformance row and the TIR construction unit case.
+// CEP:ID: SEMA-315
+auto resolve_qualified_variant(TypeCheckState& state, std::uint32_t name_id,
+                               const core::SourceRange& range) noexcept -> Type* {
+    constexpr std::size_t k_path_sep_len = 2U;
+    std::string_view text{};
+    if (!state.name_text_resolver(state.name_text_context, name_id, &text)) {
+        return nullptr;
+    }
+    const std::size_t separator = text.find("::");
+    if (separator == std::string_view::npos) {
+        return nullptr;
+    }
+    const std::string_view enum_text = text.substr(0U, separator);
+    const std::string_view variant_text = text.substr(separator + k_path_sep_len);
+    for (const EnumInfo& info : state.enums) {
+        if (!state.name_text_resolver(state.name_text_context, info.name_id, &text)
+            || text != enum_text) {
+            continue;
+        }
+        check_visible(state, info.visibility, info.module_depth, range);
+        check_cross_file_access(state, info.file_id, info.visibility, range);
+        for (const EnumVariantInfo& variant : info.variants) {
+            if (variant.payload_types.empty()
+                && state.name_text_resolver(state.name_text_context, variant.name_id, &text)
+                && text == variant_text) {
+                Type value{};
+                value.kind = TypeKind::enum_;
+                value.name_id = info.name_id;
+                value.decl_index = kDeclTagEnum
+                    | static_cast<std::uint32_t>(&info - state.enums.data());
+                return canonical_single(state, value);
+            }
+        }
+        // The enum matched but the variant did not: no second enum can share
+        // the text in one interner, so stop the scan here.
+        return nullptr;
+    }
+    return nullptr;
 }
 
 // CEP:WHAT: Reports whether the current context may perform the required effect.

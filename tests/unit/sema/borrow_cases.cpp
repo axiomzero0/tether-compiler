@@ -16,7 +16,7 @@ namespace tether::sema_test::borrow {
 // Cases.
 // ---------------------------------------------------------------------------
 
-// CEP:ID: TEST-3
+// CEP:ID: TEST-26
 // CEP:WHAT: Two shared loans over one place coexist; both handles terminate cleanly.
 // CEP:WHY: shared loans must coexist; rejecting two shared loans would be a false conflict.
 // CEP:STATUS: complete
@@ -45,7 +45,7 @@ void case_shared_loans_coexist_accept() {
     expect_accept(fx, *make_module(fx.arena, {main_fn}));
 }
 
-// CEP:ID: TEST-4
+// CEP:ID: TEST-27
 // CEP:WHAT: An exclusive loan over a place with an active shared loan is a borrow conflict.
 // CEP:WHY: an exclusive loan must conflict with any active shared loan on the same place.
 // CEP:STATUS: complete
@@ -70,7 +70,7 @@ void case_shared_exclusive_conflict_reject() {
     expect_borrow_reject(fx, *make_module(fx.arena, {main_fn}), core::DiagId::borrow_conflict);
 }
 
-// CEP:ID: TEST-5
+// CEP:ID: TEST-28
 // CEP:WHAT: A second exclusive loan over the same place is a borrow conflict.
 // CEP:WHY: two exclusive loans over one place can never coexist, mutable or not.
 // CEP:STATUS: complete
@@ -95,7 +95,7 @@ void case_exclusive_exclusive_conflict_reject() {
     expect_borrow_reject(fx, *make_module(fx.arena, {main_fn}), core::DiagId::borrow_conflict);
 }
 
-// CEP:ID: TEST-6
+// CEP:ID: TEST-29
 // CEP:WHAT: A second explicit move of the same owned value is a use after move.
 // CEP:WHY: move tracking must keep the moved-from state sticky across later statements.
 // CEP:STATUS: complete
@@ -124,7 +124,7 @@ void case_use_after_move_reject() {
     expect_borrow_reject(fx, *make_module(fx.arena, items), core::DiagId::use_after_move);
 }
 
-// CEP:ID: TEST-7
+// CEP:ID: TEST-30
 // CEP:WHAT: An exclusive loan created in a branch and never terminated blocks later loans on the owner past the join.
 // CEP:WHY: an unterminated loan created in a branch must survive the flow merge at the join.
 // CEP:STATUS: complete
@@ -154,7 +154,7 @@ void case_unterminated_branch_loan_reject() {
     expect_borrow_reject(fx, *make_module(fx.arena, {main_fn}), core::DiagId::borrow_conflict);
 }
 
-// CEP:ID: TEST-8
+// CEP:ID: TEST-31
 // CEP:WHAT: Reading a handle after its loan was terminated reports an uninitialized read.
 // CEP:WHY: end_borrow uninitializes the handle slot, so reading it afterwards must be rejected.
 // CEP:STATUS: complete
@@ -180,7 +180,7 @@ void case_terminated_handle_read_reject() {
     expect_borrow_reject(fx, *make_module(fx.arena, {main_fn}), core::DiagId::use_uninitialized);
 }
 
-// CEP:ID: TEST-9
+// CEP:ID: TEST-32
 // CEP:WHAT: Destroying the same owned value twice is a double destruction.
 // CEP:WHY: destruction obligations are one-shot; a second drop over the same binding is rejected.
 // CEP:STATUS: complete
@@ -205,7 +205,7 @@ void case_double_destruction_reject() {
     expect_borrow_reject(fx, *make_module(fx.arena, items), core::DiagId::double_destruction);
 }
 
-// CEP:ID: TEST-10
+// CEP:ID: TEST-33
 // CEP:WHAT: A non-Copy owned binding that reaches scope exit without a terminal action is missing its destruction.
 // CEP:WHY: a non-Copy binding must discharge its obligation before scope exit or be rejected.
 // CEP:STATUS: complete
@@ -228,7 +228,7 @@ void case_missing_destruction_reject() {
     expect_borrow_reject(fx, *make_module(fx.arena, items), core::DiagId::missing_destruction);
 }
 
-// CEP:ID: TEST-11
+// CEP:ID: TEST-34
 // CEP:WHAT: Destruction obligations are enforced on straight-line exits today; a drop on one branch only leaves the merged maybe-destroyed state, and reading that value afterwards is the enforced rejection.
 // CEP:WHY: the straight-line enforcement boundary is today's contract; both sides are pinned.
 // CEP:STATUS: complete
@@ -279,7 +279,7 @@ void case_conditional_destruction_boundary() {
                          core::DiagId::use_uninitialized);
 }
 
-// CEP:ID: TEST-12
+// CEP:ID: TEST-35
 // CEP:WHAT: drop(value) is the explicit terminal action: the binding discharges without diagnostics.
 // CEP:WHY: drop(value) must count as a terminal action that discharges the obligation.
 // CEP:STATUS: complete
@@ -303,7 +303,7 @@ void case_drop_terminates_accept() {
     expect_accept(fx, *make_module(fx.arena, items));
 }
 
-// CEP:ID: TEST-13
+// CEP:ID: TEST-36
 // CEP:WHAT: The let-underscore discard form is pinned at today's enforcement boundary: the walk still binds a slot for the underscore, so the value and the binding both keep their destruction obligations.
 // CEP:WHY: the discard form must not discharge obligations; only terminal actions may.
 // CEP:STATUS: complete

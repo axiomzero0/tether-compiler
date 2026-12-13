@@ -125,7 +125,7 @@ struct Session {
 // CEP:ASSUMES: the context pointer is the parser's lexer::Interner and ids run 1..size.
 // CEP:COST: O(1) per lookup.
 // CEP:EVIDENCE: wired by generate_manifest for every case of this program.
-// CEP:ID: TEST-120
+// CEP:ID: TEST-52
 auto resolve_interner_text(void* context, std::uint32_t id, std::string_view* text) noexcept -> bool {
     auto* interner = static_cast<lexer::Interner*>(context);
     if (interner == nullptr || id > interner->size()) {
@@ -146,7 +146,7 @@ auto resolve_interner_text(void* context, std::uint32_t id, std::string_view* te
 // CEP:ASSUMES: the session storage vector is empty or resizable before the call.
 // CEP:COST: one arena reservation per session.
 // CEP:EVIDENCE: used by every gate case of this program.
-// CEP:ID: TEST-121
+// CEP:ID: TEST-53
 auto open_session(Session& session) -> void {
     session.storage.assign(kSessionArenaBytes, std::byte{0});
     session.arena.reserve(std::span<std::byte>{session.storage.data(), session.storage.size()});
@@ -303,7 +303,7 @@ auto read_text_file(const std::string& path) -> std::string {
 // CEP:ASSUMES: ProofObligation and TrustedAssumption are plain record types.
 // CEP:COST: constant.
 // CEP:EVIDENCE: used by every gate case of this program.
-// CEP:ID: TEST-130
+// CEP:ID: TEST-54
 auto demo_manifest() -> verify::VerificationManifest {
     verify::VerificationManifest manifest;
     verify::ProofObligation obligation;
@@ -331,7 +331,7 @@ auto demo_manifest() -> verify::VerificationManifest {
 // CEP:ASSUMES: the sum small + delta types as u32.
 // CEP:COST: one front-end pass.
 // CEP:EVIDENCE: verify_contract_not_bool (9012).
-// CEP:ID: TEST-200
+// CEP:ID: TEST-55
 auto check_requires_payload_not_bool_rejected() -> void {
     Session session{};
     static_cast<void>(run_front_end(session, kNotBoolSource));
@@ -346,7 +346,7 @@ auto check_requires_payload_not_bool_rejected() -> void {
 // CEP:ASSUMES: result is unshadowed in the payload scope.
 // CEP:COST: one front-end pass.
 // CEP:EVIDENCE: the reference bump fixture of TTH-006.
-// CEP:ID: TEST-201
+// CEP:ID: TEST-56
 auto check_ensures_result_binding_typechecks() -> void {
     Session session{};
     static_cast<void>(run_front_end(session, kBumpSource));
@@ -360,7 +360,7 @@ auto check_ensures_result_binding_typechecks() -> void {
 // CEP:ASSUMES: one function, one ensures clause, one requires clause in the fixture.
 // CEP:COST: one front-end pass plus one bounded walk.
 // CEP:EVIDENCE: tether.obl.bump.ensures.1 with payload "result >= small".
-// CEP:ID: TEST-202
+// CEP:ID: TEST-57
 auto check_ensures_obligation_and_requires_assumption() -> void {
     Session session{};
     const verify::VerificationManifest manifest = generate_manifest(session, kBumpSource);
@@ -391,7 +391,7 @@ auto check_ensures_obligation_and_requires_assumption() -> void {
 // CEP:ASSUMES: the engine names parameters p_<name>, width-matches u32 to BitVec 32, and splits checked adds off as diverging panic paths.
 // CEP:COST: one front-end pass plus one bounded walk.
 // CEP:EVIDENCE: the (check-sat) query of tether.obl.bump.ensures.1.
-// CEP:ID: TEST-203
+// CEP:ID: TEST-58
 auto check_query_encoding_shape() -> void {
     Session session{};
     const verify::VerificationManifest manifest = generate_manifest(session, kBumpSource);
@@ -413,7 +413,7 @@ auto check_query_encoding_shape() -> void {
 // CEP:ASSUMES: the loop body is outside the encoding subset but the trailing return path stays inside it.
 // CEP:COST: one front-end pass plus one bounded walk.
 // CEP:EVIDENCE: the clamp fixture with limitation "loops bounded out".
-// CEP:ID: TEST-204
+// CEP:ID: TEST-59
 auto check_while_loop_bounded_out() -> void {
     Session session{};
     const verify::VerificationManifest manifest = generate_manifest(session, kLoopSource);
@@ -435,7 +435,7 @@ auto check_while_loop_bounded_out() -> void {
 // CEP:ASSUMES: expr_call is unencodable and the body itself stays inside the subset.
 // CEP:COST: one front-end pass plus one bounded walk.
 // CEP:EVIDENCE: the probe fixture with payload "flag(result)".
-// CEP:ID: TEST-205
+// CEP:ID: TEST-60
 auto check_call_payload_translation_failure() -> void {
     Session session{};
     const verify::VerificationManifest manifest = generate_manifest(session, kCallPayloadSource);
@@ -454,7 +454,7 @@ auto check_call_payload_translation_failure() -> void {
 // CEP:ASSUMES: the decreases measure types as bool in this fixture because the checker currently requires bool payloads (noted compiler gap).
 // CEP:COST: one front-end pass plus one bounded walk.
 // CEP:EVIDENCE: tether.obl.descend.decreases.1 with required false.
-// CEP:ID: TEST-206
+// CEP:ID: TEST-61
 auto check_decreases_obligation_not_required() -> void {
     Session session{};
     const verify::VerificationManifest manifest = generate_manifest(session, kDecreasesSource);
@@ -474,7 +474,7 @@ auto check_decreases_obligation_not_required() -> void {
 // CEP:ASSUMES: write_manifest creates its own root; the verdict file uses the documented line format.
 // CEP:COST: two small file writes plus two file reads plus one gate run.
 // CEP:EVIDENCE: manifest.json, demo.ensures.1.smt2, and the proven/authorized verdict file.
-// CEP:ID: TEST-207
+// CEP:ID: TEST-62
 auto check_write_manifest_and_load_verdicts() -> void {
     const std::string directory = temp_directory("write");
     const verify::VerificationManifest manifest = demo_manifest();
@@ -511,7 +511,7 @@ auto check_write_manifest_and_load_verdicts() -> void {
 // CEP:ASSUMES: the gate returns false before consulting any obligation when the map is empty.
 // CEP:COST: one gate run over the demo manifest.
 // CEP:EVIDENCE: verify_missing_verdicts (9013).
-// CEP:ID: TEST-208
+// CEP:ID: TEST-63
 auto check_gate_missing_verdicts_rejected() -> void {
     Session session{};
     open_session(session);
@@ -531,7 +531,7 @@ auto check_gate_missing_verdicts_rejected() -> void {
 // CEP:ASSUMES: an unproven entry keeps the map nonempty so the missing-verdicts arm does not fire first.
 // CEP:COST: one gate run over the demo manifest.
 // CEP:EVIDENCE: verify_unproven_obligation (9010).
-// CEP:ID: TEST-209
+// CEP:ID: TEST-64
 auto check_gate_unproven_obligation_rejected() -> void {
     Session session{};
     open_session(session);
@@ -552,7 +552,7 @@ auto check_gate_unproven_obligation_rejected() -> void {
 // CEP:ASSUMES: the obligation is proven and encoded so only the assumption check can fail.
 // CEP:COST: one gate run over the demo manifest.
 // CEP:EVIDENCE: verify_unauthorized_assumption (9014).
-// CEP:ID: TEST-210
+// CEP:ID: TEST-65
 auto check_gate_unauthorized_assumption_rejected() -> void {
     Session session{};
     open_session(session);
@@ -595,7 +595,7 @@ const tether::test::CheckCase kCheckCases[] = {
 // CEP:ASSUMES: kCheckCases lists every case function of this program exactly once.
 // CEP:COST: one printf per case.
 // CEP:EVIDENCE: the "passed 11 verify cases" summary line of this binary.
-// CEP:ID: TEST-131
+// CEP:ID: TEST-66
 auto main() -> int {
     for (const tether::test::CheckCase& entry : kCheckCases) {
         entry.run();

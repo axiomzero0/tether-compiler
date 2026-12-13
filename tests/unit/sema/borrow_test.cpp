@@ -437,7 +437,7 @@ auto owned_struct_items(Fixture& fixture, std::uint32_t struct_id, std::uint32_t
 // Verdicts.
 // ---------------------------------------------------------------------------
 
-// CEP:ID: TEST-1
+// CEP:ID: TEST-37
 // CEP:WHAT: A clean program passes the type checker and the ownership walk with zero diagnostics.
 // CEP:WHY: accept cases pin that the borrow stage never rejects conforming programs.
 // CEP:STATUS: complete
@@ -469,7 +469,7 @@ auto expect_accept(Fixture& fixture, ast::Module& module) -> void {
     assert(fixture.sink.diagnostics().empty());
 }
 
-// CEP:ID: TEST-2
+// CEP:ID: TEST-38
 // CEP:WHAT: The borrow stage rejects a type-clean program with the named ownership diagnostic.
 // CEP:WHY: each rejection rule of TTH-004 must surface as its own diagnostic id.
 // CEP:STATUS: complete
@@ -558,4 +558,4 @@ auto main() -> int {
     return 0;
 }
 
-// CEP:ID: TEST-100
+// CEP:ID: TEST-39

@@ -16533,7 +16533,7 @@ pub fn decode_opcode(opcode: u8) -> Result<OpcodeInfo, DecodeError> {
 
 ## 69.23 Lint rule catalog
 
-Each rule below is a key in `.cep/cep_lint.json` and must have a `### Rule` heading here (Ch. 50.3 DOC-SYNC contract).
+**Activation status (0.1 scoping amendment, Law 8).** The 25 rules below are the designed TTH lint surface: each names the check primitive that will enforce it, and each must have a `### Rule` heading here (Ch. 50.3 DOC-SYNC contract). None of them is a key in `.cep/cep_lint.json` in 0.1: the 0.1 lint scope is the repository-hygiene catalog of chapter 50 (headers, blocks, status values, magic numbers, naming, doc-sync, rosetta, secrets, unsafe docs) plus the DiagId registry. The compile-time contract that `CEP-LINT-TTH-EFFECTS-DECL` describes is live through the front end's own `parse_missing_effects` diagnostic; the remaining rules await the semantic scanners (`tether_dialect_policy`, `type_usage_policy`, `resource_flow_policy`, and kin) that consume resolved semantic models rather than flat text. Law 8 forbids documenting a check as active when it is not: this section states the split honestly, and activating a TTH rule means (1) its key exists in `.cep/cep_lint.json`, (2) a self-test scenario exercises it, and (3) this section names it among the activated set.
 
 ### Rule CEP-LINT-TTH-DIALECT
 **Severity 1. Sections: 69.2. Check: `tether_dialect_policy`.**

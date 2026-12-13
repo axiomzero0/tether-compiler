@@ -547,7 +547,7 @@ auto TypeChecker::check(tether::ast::Module& module) noexcept -> bool {
     return check(std::span<tether::ast::Module* const>(single, 1U));
 }
 
-// CEP:ID: SEMA-110
+// CEP:ID: SEMA-1
 // CEP:WHAT: Runs both resolution phases over a multi-file program: the CrossFileModel validates headers and orders files by import dependencies before registration.
 // CEP:WHY: Cross-file references are only sound after import validation and dependency-ordered registration; one shared name space with per-file visibility gates enforces TTH-002 section 2.3.
 // CEP:STATUS: complete
@@ -562,6 +562,8 @@ auto TypeChecker::check(std::span<tether::ast::Module* const> modules) noexcept 
     TypeCheckState state{};
     state.arena = arena_;
     state.sink = sink_;
+    state.name_text_context = name_text_context_;
+    state.name_text_resolver = name_text_resolver_;
     const std::uint32_t header_errors_before = sink_->error_count();
     const CrossFileModel cross_file = CrossFileModel::build(modules, *sink_);
     state.cross_file = &cross_file;
@@ -571,6 +573,20 @@ auto TypeChecker::check(std::span<tether::ast::Module* const> modules) noexcept 
     // Header validation diagnostics are direct sink records; the check fails
     // when either phase emitted an error.
     return ok && sink_->error_count() == header_errors_before;
+}
+
+// CEP:WHAT: Installs the qualified-name resolution hook the state consults for joined Enum::Variant ids.
+// CEP:WHY: The checker owns the interner bridge exactly like the TIR builder (driver-owned resolver over the parser interner), so variant construction needs no new AST form; the hook stays optional so hand-built AST suites run unchanged.
+// CEP:STATUS: complete
+// CEP:FAILURE: none; a null resolver conservatively disables qualified-value resolution.
+// CEP:ASSUMES: the context outlives every check() call on this checker.
+// CEP:COST: constant.
+// CEP:EVIDENCE: the enum-variant construction conformance row resolves Color::Red through this hook.
+auto TypeChecker::set_name_text_resolver(void* context,
+                                         bool (*resolver)(void* context, std::uint32_t id,
+                                                          std::string_view* text)) noexcept -> void {
+    name_text_context_ = context;
+    name_text_resolver_ = resolver;
 }
 
 // CEP:WHAT: Returns the checked-program model produced by the last check invocation.

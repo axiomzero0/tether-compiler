@@ -1,0 +1,53 @@
+# PARSER-238-parse-generic-argument
+
+Parses one generic argument: a lifetime, a type, or a constant expression.
+
+Source: `hot/parser/parser_types.cpp`. Domain: `PARSER`.
+
+## Tier 1: Beginner
+
+Parses one generic argument: a lifetime, a type, or a constant expression.
+
+TTH-002 section 13.14 closes the argument forms; constant arguments ride TypeExpr::size_expr.
+
+**Inputs and outputs.** The contract comes from the source comment block of
+`hot/parser/parser_types.cpp`. On failure it does the following,
+without any silent fallback: an unknown start emits parse_expected_token and returns type_error.
+
+**Preconditions.** expression arguments are parsed without struct literals to keep `{` unambiguous.
+
+**Postconditions.** The function either completes its documented effect or
+reports the failure above; it never degrades quietly.
+
+
+## Tier 2: Silicon Reality
+
+**Cost model.** O(argument tokens).
+
+**Failure paths.** an unknown start emits parse_expected_token and returns type_error.
+
+**Evidence.** generic-call and array-size cases in the parser tests.
+
+**Microarchitectural notes.** This page records what the source contract
+declares. Cycle-level measurements (execution-port utilization, cache-line
+effects, exact instruction sequences) are NOT recorded for the 0.1 compiler
+pipeline: no cycle-accurate model of this code exists, and the CEP&CC
+integrity rules forbid inventing one. Treat the cost line above as the
+declared complexity budget, not as measured silicon numbers.
+
+
+## Silent Failure Checklist
+
+1. **Fallbacks.** an unknown start emits parse_expected_token and returns type_error. The source declares no telemetry counters for
+   the 0.1 pipeline; failures are counted diagnostics, and any path that
+   would substitute a partial result is a defect under the fallback ban.
+2. **Truncation.** Narrowing conversions would have to appear in the
+   FAILURE line above to be part of the contract; the source declares:
+   an unknown start emits parse_expected_token and returns type_error.
+3. **Wrapping.** Overflow-capable arithmetic lowers through the checked
+   operators that trap through `tether_panic` when the 0.1 pipeline
+   produces it; the source's own assumption record is: expression arguments are parsed without struct literals to keep `{` unambiguous.
+4. **Error codes.** Every fallible operation this function performs is
+   checked against its documented failure contract above; the source
+   declares these assumptions: expression arguments are parsed without struct literals to keep `{` unambiguous.
+

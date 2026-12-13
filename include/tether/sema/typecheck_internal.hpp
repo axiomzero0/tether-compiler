@@ -11,6 +11,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 #include "tether/ast/ast.hpp"
@@ -185,6 +186,13 @@ struct TypeCheckState {
     std::uint32_t unsafe_context = 0;
     std::uint32_t loop_depth = 0;
     std::uint32_t module_depth = 0;
+    // Name-text bridge: qualified value names (Enum::Variant) arrive from the
+    // parser as one interned joined id, so resolving them needs the id's
+    // text. The checker owns the hook the same way the TIR builder does
+    // (resolver(context, id, &text) -> bool); null conservatively disables
+    // qualified-value resolution.
+    void* name_text_context = nullptr;
+    bool (*name_text_resolver)(void* context, std::uint32_t id, std::string_view* text) = nullptr;
 };
 
 enum class ConversionKind : std::uint8_t {
@@ -243,6 +251,8 @@ auto check_field_expression(TypeCheckState& state, const ast::Expr& expr) noexce
 auto check_index_expression(TypeCheckState& state, const ast::Expr& expr) noexcept -> Type*;
 [[nodiscard]] auto resolve_value_name(TypeCheckState& state, std::uint32_t name_id,
                                       const core::SourceRange& range) noexcept -> Type*;
+[[nodiscard]] auto resolve_qualified_variant(TypeCheckState& state, std::uint32_t name_id,
+                                             const core::SourceRange& range) noexcept -> Type*;
 [[nodiscard]] auto resolve_function(TypeCheckState& state, std::uint32_t name_id) noexcept -> const FunctionInfo*;
 [[nodiscard]] auto resolve_global(TypeCheckState& state, std::uint32_t name_id) noexcept -> const ValueInfo*;
 

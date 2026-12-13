@@ -182,6 +182,7 @@ auto run_program_pipeline(const std::vector<SourceBuffer>& sources, const Option
     }
 
     sema::TypeChecker checker(arena, diagnostics);
+    checker.set_name_text_resolver(&interner, interner_text_resolver);
     const bool checked = checker.check(std::span<ast::Module* const>{modules.data(), modules.size()});
     if (!checked || diagnostics.error_count() != 0U) {
         return ExitCode::diagnostics;

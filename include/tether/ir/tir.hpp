@@ -199,6 +199,10 @@ struct StructEntry {
 struct EnumVariantEntry {
     std::uint32_t name_id = 0;
     std::uint64_t discriminant = 0;
+    // Payload-bearing variants have no 0.1 construction form; construction
+    // lowering must gate on this instead of silently materializing the
+    // discriminant of a variant that carries data.
+    bool has_payload = false;
 };
 
 struct EnumEntry {
@@ -568,6 +572,10 @@ struct TirBuilder::FunctionState {
         std::uint32_t label_id = 0;
         std::size_t defer_depth = 0;
         bool has_cell = false;
+        // Set by lower_break: tells the plain-loop merge whether break edges
+        // exist so an unbroken loop can emit unreachable honestly while a
+        // broken one keeps its merge open for the break edges.
+        bool broke = false;
         TirValue cell{};
         TirType cell_type{};
     };

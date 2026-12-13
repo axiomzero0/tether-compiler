@@ -171,18 +171,20 @@ foreach(SPLIT_TEST IN ITEMS
     target_sources(unit_${test_name} PRIVATE "${SPLIT_TEST}")
 endforeach()
 
-# The counted-loop family and the monomorphization cases outgrew
-# tir_cases.cpp's atomic-file line budget; they stay in the same namespace
-# and header contract as the parent cases file.
+# The counted-loop family, the monomorphization cases, and the enum/loop
+# construction cases outgrew tir_cases.cpp's atomic-file line budget; they
+# stay in the same namespace and header contract as the parent cases file.
 target_sources(unit_tir_test PRIVATE
     tests/unit/ir/tir_cases_loop.cpp
-    tests/unit/ir/tir_cases_generic.cpp)
+    tests/unit/ir/tir_cases_generic.cpp
+    tests/unit/ir/tir_cases_enum.cpp)
 
 set_target_properties(unit_codegen_test PROPERTIES LINK_LIBRARIES "tether_lib;${TETHER_LLVM_LIBS}")
 set_target_properties(unit_tir_test PROPERTIES LINK_LIBRARIES "tether_lib;${TETHER_LLVM_LIBS}")
 
 add_executable(tether_conformance_tests
-    tests/conformance/conformance_main.cpp)
+    tests/conformance/conformance_main.cpp
+    tests/conformance/conformance_rows2.cpp)
 target_compile_options(tether_conformance_tests PRIVATE -UNDEBUG)
 target_link_libraries(tether_conformance_tests PRIVATE tether_lib)
 # The conformance suite drives the full pipeline through Invocation::run_source,

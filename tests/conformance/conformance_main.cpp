@@ -9,6 +9,7 @@
 // CEP:EVIDENCE: main() prints one pass line per row and exits zero only when every assertion holds.
 
 #include "../unit/test_case.hpp"
+#include "conformance_rows2.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -227,13 +228,20 @@ auto read_golden_fixture() -> std::string {
     return source;
 }
 
+// The conformance helpers move to namespace scope (conformance_helpers) so
+// the rows2 translation unit can share them; the anonymous namespace above
+// keeps the row fixtures private.
+} // namespace
+
+namespace conformance_helpers {
+
 // CEP:WHAT: Creates a uniquely named directory path under /tmp, removing any leftover tree first.
-// CEP:WHY: the Profile B and C rows need isolated obligations roots that tolerate a previous aborted run without stale artifacts.
+// CEP:WHY: the Profile B and C rows need isolated obligations roots that tolerate a previous aborted run without stale artifacts; the rows2 file shares the same helpers through this namespace.
 // CEP:STATUS: complete
 // CEP:FAILURE: none; removal failures are ignored because a stale tree only risks extra files and the driver recreates the root.
 // CEP:ASSUMES: /tmp is writable; the counter makes paths unique within one process run.
 // CEP:COST: one remove_all attempt per call.
-// CEP:EVIDENCE: used by every verification profile row of this suite.
+// CEP:EVIDENCE: used by every verification profile row of this suite and by conformance_rows2.cpp.
 // CEP:ID: TEST-410
 auto unique_temp_dir(const std::string& leaf) -> std::string {
     static std::uint32_t counter = 0U;
@@ -297,6 +305,14 @@ auto read_text_file(const std::string& path) -> std::string {
     assert(closed);
     return text;
 }
+} // namespace conformance_helpers
+
+namespace {
+
+using conformance_helpers::drop_temp_tree;
+using conformance_helpers::read_text_file;
+using conformance_helpers::unique_temp_dir;
+using conformance_helpers::write_text_file;
 
 // CEP:WHAT: Reports whether the sink holds at least one diagnostic with the given id.
 // CEP:WHY: the Profile C rejection rows must name the exact gate diagnostic, not merely exit nonzero.
@@ -761,19 +777,24 @@ const tether::test::CheckCase kCheckCases[] = {
 
 }
 
-// CEP:WHAT: runs every conformance case in table order and prints one pass line plus the total.
-// CEP:WHY: the evidence contract is the printed pass count in deterministic table order.
+// CEP:WHAT: runs every conformance case of both tables in order and prints one pass line plus the total.
+// CEP:WHY: the evidence contract is the printed pass count in deterministic table order; the second table (conformance_rows2.cpp) extends the suite without leaving the print contract.
 // CEP:STATUS: complete
 // CEP:FAILURE: a failed assertion inside a case aborts the program before the summary line prints.
-// CEP:ASSUMES: kCheckCases lists every case function of this program exactly once.
+// CEP:ASSUMES: kCheckCases and kCheckCases2 list every case function of this program exactly once.
 // CEP:COST: one printf per case.
-// CEP:EVIDENCE: the "passed 18 conformance cases" summary line of this binary.
+// CEP:EVIDENCE: the "passed 26 conformance cases" summary line of this binary.
 // CEP:ID: TEST-408
 auto main() -> int {
     for (const tether::test::CheckCase& entry : kCheckCases) {
         entry.run();
         std::printf("pass %s\n", entry.name);
     }
-    std::printf("passed %zu conformance cases\n", sizeof(kCheckCases) / sizeof(kCheckCases[0]));
+    for (std::size_t index = 0U; index < kCheckCases2Count; index += 1U) {
+        kCheckCases2[index].run();
+        std::printf("pass %s\n", kCheckCases2[index].name);
+    }
+    std::printf("passed %zu conformance cases\n",
+                sizeof(kCheckCases) / sizeof(kCheckCases[0]) + kCheckCases2Count);
     return 0;
 }

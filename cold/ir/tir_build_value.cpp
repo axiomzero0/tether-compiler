@@ -182,21 +182,74 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     return result;
 }
 
-// CEP:WHAT: Lowers an identifier or path expression to its binding's value, loading cell-backed bindings and reusing direct values.
-// CEP:WHY: Name reads are the leaf of most expressions; mutable bindings live in entry cells while immutable ones carry their value directly, and both resolve through one binding table.
+// CEP:WHAT: Lowers an identifier or path expression to its binding's value, loading cell-backed bindings, reusing direct values, and materializing qualified payload-less enum-variant values (Enum::Variant) as discriminant constants of the enum's type.
+// CEP:WHY: Name reads are the leaf of most expressions; mutable bindings live in entry cells while immutable ones carry their value directly, and both resolve through one binding table; a qualified variant value has no binding, so the joined id resolves against the module's enum table and lowers to the declared discriminant (TTH-003 section 8.3), the same constant the match chain compares against.
 // CEP:STATUS: complete
-// CEP:FAILURE: unknown names emit name_undefined and return the error kind.
-// CEP:ASSUMES: the parser emits bare identifiers as expr_path (with self as the one expr_ident spelling); enclosing statements registered the binding.
-// CEP:COST: O(scope depth) for the binding lookup plus one load for cell-backed bindings.
-// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp identifier and binding cases.
+// CEP:FAILURE: unknown names emit name_undefined and return the error kind; payload-bearing variant construction emits lower_unsupported_construct (no 0.1 tagged-union payload layout).
+// CEP:ASSUMES: the parser emits bare identifiers as expr_path (with self as the one expr_ident spelling) and joins qualified names around the :: separator; enclosing statements registered the binding; sema typed the variant as the enum's nominal.
+// CEP:COST: O(scope depth) for the binding lookup plus one load for cell-backed bindings; O(enums x variants) for qualified variant names.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp identifier and binding cases; the enum-variant construction unit case; the enum construction conformance row.
 // CEP:ID: TIR-145
 [[nodiscard]] auto TirBuilder::FunctionState::lower_ident(const ast::Expr& expr) noexcept
     -> ExprResult {
     ExprResult result{};
     Binding* binding = find_binding(expr.name_id);
     if (binding == nullptr) {
-        fail(core::DiagId::name_undefined, expr.range);
-        result.type.kind = sema::TypeKind::error;
+        // A qualified variant value (Enum::Variant) has no binding: sema typed
+        // it as the enum's nominal, so resolve the joined id against the
+        // module's enum table and materialize the declared discriminant.
+        constexpr std::size_t k_path_sep_len = 2U;
+        std::string_view text{};
+        if (resolver == nullptr
+            || !resolver(resolver_context, expr.name_id, &text)) {
+            fail(core::DiagId::name_undefined, expr.range);
+            result.type.kind = sema::TypeKind::error;
+            return result;
+        }
+        const std::size_t separator = text.find("::");
+        if (separator == std::string_view::npos) {
+            fail(core::DiagId::name_undefined, expr.range);
+            result.type.kind = sema::TypeKind::error;
+            return result;
+        }
+        const std::string_view enum_text = text.substr(0U, separator);
+        const std::string_view variant_text = text.substr(separator + k_path_sep_len);
+        std::string_view other{};
+        bool resolved = false;
+        std::uint64_t discriminant = 0U;
+        TirType enum_type{};
+        for (const EnumEntry& entry : enums) {
+            if (!resolver(resolver_context, entry.name_id, &other) || other != enum_text) {
+                continue;
+            }
+            enum_type.kind = sema::TypeKind::enum_;
+            enum_type.name_id = entry.name_id;
+            for (const EnumVariantEntry& variant : entry.variants) {
+                if (resolver(resolver_context, variant.name_id, &other)
+                    && other == variant_text) {
+                    if (variant.has_payload) {
+                        // Payload-bearing variants have no 0.1 construction
+                        // form; materializing the bare discriminant would
+                        // invent a value the type never declared.
+                        fail(core::DiagId::lower_unsupported_construct, expr.range);
+                        result.type.kind = sema::TypeKind::error;
+                        return result;
+                    }
+                    discriminant = variant.discriminant;
+                    resolved = true;
+                    break;
+                }
+            }
+            break;
+        }
+        if (!resolved) {
+            fail(core::DiagId::name_undefined, expr.range);
+            result.type.kind = sema::TypeKind::error;
+            return result;
+        }
+        result.type = enum_type;
+        result.value = emit_const_int(discriminant, enum_type);
+        result.is_void = false;
         return result;
     }
     result.type = binding->type;
@@ -237,7 +290,7 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
 // CEP:ASSUMES: the function table was registered in declaration order before body lowering.
 // CEP:COST: O(functions) per lookup.
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp impl-method cases.
-// CEP:ID: TIR-145
+// CEP:ID: TIR-1
 [[nodiscard]] auto TirBuilder::FunctionState::find_method(std::uint32_t name_id) const noexcept
     -> const FunctionEntry* {
     for (const FunctionEntry& entry : functions) {
@@ -513,7 +566,7 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
 // CEP:ASSUMES: the type checker accepted the receiver form; ref receivers pass the reference value because 0.1 references are values; bodies that name the receiver bind the parameter by the interned self id.
 // CEP:COST: O(functions) lookup plus one call instruction.
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp impl-method cases.
-// CEP:ID: TIR-144
+// CEP:ID: TIR-2
 [[nodiscard]] auto TirBuilder::FunctionState::lower_impl_method_call(const ast::Expr& expr) noexcept
     -> ExprResult {
     // Callee facts are copied before the receiver and argument walks: a

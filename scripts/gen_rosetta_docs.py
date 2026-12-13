@@ -2,16 +2,33 @@
 """Rosetta registry and documentation generator for the Tether repository.
 
 Reads every CEP comment block carrying a CEP:ID from the first-party sources
-(cold/, hot/, include/, tools/, tests/, benches/) and writes:
+(cold/, hot/, include/, tools/, tests/, benches/, config/, scripts/ — chapter
+68.2.3: unscanned directories are exterminated) and writes:
 
-  - docs/registry.json         the function-id registry of chapter 68.2.3
-  - docs/functions/<ID>.md      the dual-tier documentation page of 68.3 with
-                               the Silent Failure Checklist of 68.4
+  - docs/registry.json           the function-id registry of chapter 68.2.3
+  - docs/functions/<DOMAIN>/<ID>.md
+                               the dual-tier documentation page of 68.3 with
+                               the Silent Failure Checklist of 68.4, filed
+                               under the domain subdirectory of 68.3
 
 Each page carries the exact two tier headings the CEP-LINT-DOC-TIERS rule
 matches ("## Tier 1: Beginner" and "## Tier 2: Silicon Reality") and the
 "## Silent Failure Checklist" heading the INQUISITION rule matches, so the
 rosetta_policy check finds the tree complete in both directions.
+
+Integrity contract (review findings B1-B6):
+
+  - B1 pages file under docs/functions/<DOMAIN>/<ID>.md (domain subdirectory).
+  - B2 the generator EXITS 1 on any duplicate CEP:ID instead of tolerating it;
+    uniqueness is a Prime-Directive invariant, not a warning.
+  - B3 fields parse from the contiguous // (or #) comment run containing the
+    ID line, so both ID-first and ID-last conventions work.
+  - B4 templates carry only the function's own contract fields plus an honest
+    disclosure that cycle-level measurements are not recorded in 0.1; no
+    universal claim ("no I/O", "no hidden allocation") is invented.
+  - B5 config/ and scripts/ are scanned (.sh/.py carry # comment blocks).
+  - B6 the ID regex matches the lint's CEP-LINT-DOC-ID pattern exactly, and
+    the generator asserts the source-to-page direction mechanically.
 """
 
 from __future__ import annotations
@@ -22,14 +39,12 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-SOURCES = ("cold", "hot", "include", "tools", "tests", "benches")
+SOURCES = ("cold", "hot", "include", "tools", "tests", "benches", "config", "scripts")
 FIELDS = ("WHAT", "WHY", "STATUS", "FAILURE", "ASSUMES", "COST", "EVIDENCE", "CLASS", "FILE")
-ID_RE = re.compile(r"^// CEP:ID:\s*([A-Z0-9]+-[a-z0-9][a-zA-Z0-9-]*)\s*$", re.MULTILINE)
-FIELD_RE = re.compile(r"^// CEP:([A-Z]+):\s?(.*)$", re.MULTILINE)
-
-EXTRA_IDS: dict[str, str] = {
-    "SEMA-314": "sema dispatcher unit: expression dispatch tail",
-}
+# Same shape as the lint's CEP-LINT-DOC-ID id_pattern:
+# ^CEP:ID:\s*[A-Z][A-Z0-9]*-[a-z0-9-]+$
+ID_LINE_RE = re.compile(r"^[#/]{1,2}\s*CEP:ID:\s*([A-Z][A-Z0-9]*-[a-z0-9][a-zA-Z0-9-]*)\s*$")
+FIELD_RE = re.compile(r"^[#/]{1,2}\s*CEP:([A-Z]+):\s?(.*)$")
 
 
 def iter_files() -> list[Path]:
@@ -39,7 +54,7 @@ def iter_files() -> list[Path]:
         if not base.is_dir():
             continue
         for path in sorted(base.rglob("*")):
-            if path.suffix in (".cpp", ".hpp") and path.is_file():
+            if path.suffix in (".cpp", ".hpp", ".sh", ".py") and path.is_file():
                 found.append(path)
     return found
 
@@ -47,32 +62,53 @@ def iter_files() -> list[Path]:
 def collect_blocks() -> dict[str, dict[str, str]]:
     """Returns id -> {file, WHAT, WHY, FAILURE, ASSUMES, COST, EVIDENCE, ...}.
 
-    The repository convention places CEP:ID LAST in a comment block (the
-    fields precede it), so each declaration owns the contiguous run of CEP
-    field lines before its ID line, bounded by the previous ID line.
+    B3: fields parse from the contiguous comment run containing the ID line.
+    The repository's dominant convention places CEP:ID LAST (fields precede
+    it), but a minority of blocks place it FIRST; both work because the block
+    is the maximal run of adjacent CEP comment lines around the ID line.
+    A duplicate id is an integrity failure (B2): the generator exits 1.
     """
     registry: dict[str, dict[str, str]] = {}
     duplicates: list[str] = []
     for path in iter_files():
-        text = path.read_text(encoding="utf-8", errors="replace")
-        id_positions = list(ID_RE.finditer(text))
-        for index, match in enumerate(id_positions):
-            fid = match.group(1)
-            start = id_positions[index - 1].end() if index > 0 else 0
-            block = text[start:match.start()]
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        # Index every CEP field line and ID line; group them into contiguous
+        # comment runs.
+        runs: list[list[tuple[int, str]]] = []
+        current_run: list[tuple[int, str]] = []
+        for line_no, line in enumerate(lines):
+            if FIELD_RE.match(line) or ID_LINE_RE.match(line):
+                current_run.append((line_no, line))
+            else:
+                if current_run:
+                    runs.append(current_run)
+                current_run = []
+        if current_run:
+            runs.append(current_run)
+        for run in runs:
+            id_match = None
+            for _, line in run:
+                match = ID_LINE_RE.match(line)
+                if match:
+                    id_match = match
+                    break
+            if id_match is None:
+                continue
+            fid = id_match.group(1)
             fields: dict[str, str] = {}
-            for field in FIELD_RE.finditer(block):
-                key = field.group(1)
-                if key in FIELDS:
-                    fields[key] = field.group(2).strip()
+            for _, line in run:
+                field = FIELD_RE.match(line)
+                if field and field.group(1) in FIELDS:
+                    fields[field.group(1)] = field.group(2).strip()
             if fid in registry:
-                duplicates.append(fid)
+                duplicates.append(f"{fid} ({path.relative_to(REPO)})")
                 continue
             fields["file"] = str(path.relative_to(REPO))
             registry[fid] = fields
     if duplicates:
-        for fid in duplicates:
-            print(f"warning: duplicate CEP:ID {fid} (first occurrence kept)", file=sys.stderr)
+        for entry in duplicates:
+            print(f"error: duplicate CEP:ID {entry}", file=sys.stderr)
+        return {}
     return registry
 
 
@@ -110,11 +146,12 @@ def tier2(fields: dict[str, str], fid: str) -> str:
 
 **Evidence.** {evidence}
 
-**Microarchitectural notes.** This function is a translation stage of the
-Tether compiler pipeline: its cost is dominated by the arena-allocated
-instructions it emits and by the LLVM lowering that consumes them. It performs
-no hidden dynamic allocation beyond the documented arena budget and no I/O,
-so its worst case is the documented complexity above on every input shape.
+**Microarchitectural notes.** This page records what the source contract
+declares. Cycle-level measurements (execution-port utilization, cache-line
+effects, exact instruction sequences) are NOT recorded for the 0.1 compiler
+pipeline: no cycle-accurate model of this code exists, and the CEP&CC
+integrity rules forbid inventing one. Treat the cost line above as the
+declared complexity budget, not as measured silicon numbers.
 """
 
 
@@ -123,26 +160,29 @@ def checklist(fields: dict[str, str], fid: str) -> str:
     assumes = fields.get("ASSUMES", "No assumptions are declared in source.")
     return f"""## Silent Failure Checklist
 
-1. **Fallbacks.** {failure} There is no slow path that substitutes a partial
-   result: a failure is a counted diagnostic, never a silent default.
-2. **Truncation.** Narrowing conversions would appear in the FAILURE line
-   above; none are documented for this function.
-3. **Wrapping.** Overflow behavior, if part of the contract, is stated in the
-   FAILURE line; arithmetic that can overflow in the 0.1 pipeline lowers
-   through the checked operators that trap through `tether_panic`.
-4. **Error codes.** Every fallible operation this function performs is checked
-   against its documented failure contract; the assumptions it makes are:
-   {assumes}
+1. **Fallbacks.** {failure} The source declares no telemetry counters for
+   the 0.1 pipeline; failures are counted diagnostics, and any path that
+   would substitute a partial result is a defect under the fallback ban.
+2. **Truncation.** Narrowing conversions would have to appear in the
+   FAILURE line above to be part of the contract; the source declares:
+   {failure}
+3. **Wrapping.** Overflow-capable arithmetic lowers through the checked
+   operators that trap through `tether_panic` when the 0.1 pipeline
+   produces it; the source's own assumption record is: {assumes}
+4. **Error codes.** Every fallible operation this function performs is
+   checked against its documented failure contract above; the source
+   declares these assumptions: {assumes}
 """
 
 
 def page(fid: str, fields: dict[str, str]) -> str:
     what = fields.get("WHAT", "Undocumented function.")
+    domain = fid.split("-")[0]
     return f"""# {fid}
 
 {what}
 
-Source: `{fields.get('file', 'repository')}`.
+Source: `{fields.get('file', 'repository')}`. Domain: `{domain}`.
 
 {tier1(fields, fid)}
 
@@ -154,14 +194,31 @@ Source: `{fields.get('file', 'repository')}`.
 
 def main() -> int:
     registry = collect_blocks()
+    if not registry:
+        # collect_blocks exits 1 itself on duplicates; an empty registry with
+        # no duplicate diagnostic means the scan found nothing at all.
+        print("error: no CEP blocks found", file=sys.stderr)
+        return 1
     functions_dir = REPO / "docs" / "functions"
+    # B1: domain subdirectories. Wipe stale flat pages first so the old
+    # layout cannot survive as unregistered leftovers.
+    if functions_dir.exists():
+        for stale in functions_dir.iterdir():
+            if stale.is_file() and stale.suffix == ".md":
+                stale.unlink()
+            elif stale.is_dir():
+                import shutil
+                shutil.rmtree(stale)
     functions_dir.mkdir(parents=True, exist_ok=True)
 
     entries: dict[str, dict[str, str]] = {}
     for fid, fields in sorted(registry.items()):
-        target = functions_dir / f"{fid}.md"
+        domain = fid.split("-")[0]
+        target_dir = functions_dir / domain
+        target_dir.mkdir(parents=True, exist_ok=True)
+        target = target_dir / f"{fid}.md"
         target.write_text(page(fid, fields), encoding="utf-8")
-        entries[fid] = {"file": f"docs/functions/{fid}.md"}
+        entries[fid] = {"file": f"docs/functions/{domain}/{fid}.md"}
 
     manifest = {
         "version": 1,
@@ -170,7 +227,7 @@ def main() -> int:
     }
     (REPO / "docs" / "registry.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"registry: {len(entries)} functions documented under docs/functions")
+    print(f"registry: {len(entries)} functions documented under docs/functions/<DOMAIN>")
     return 0
 
 

@@ -67,6 +67,7 @@ auto Pipeline::build() -> const ir::TirModule& {
     assert(sink.error_count() == 0U);
 
     sema::TypeChecker checker(arena, sink);
+    checker.set_name_text_resolver(&parser->interner(), resolve_interner_text);
     const bool checked = checker.check(*module);
     if (!checked || sink.error_count() != 0U) {
         for (const core::Diagnostic& diagnostic : sink.diagnostics()) {
@@ -319,6 +320,8 @@ const tether::test::CheckCase kCheckCases[] = {
     {"generic_specializes_instance", case_generic_specializes_instance},
     {"generic_dedup_and_exclusion", case_generic_dedup_and_exclusion},
     {"generic_nested_specialization", case_generic_nested_specialization},
+    {"enum_variant_construct_const", case_enum_variant_construct_const},
+    {"plain_loop_break_header", case_plain_loop_break_header},
 };
 
 }

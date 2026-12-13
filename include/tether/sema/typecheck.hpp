@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 #include "tether/ast/ast.hpp"
 #include "tether/core/arena.hpp"
@@ -66,6 +67,12 @@ public:
     // single-module overload delegates with a one-element span.
     [[nodiscard]] auto check(std::span<tether::ast::Module* const> modules) noexcept -> bool;
 
+    // Qualified-value resolution hook: Enum::Variant names arrive as one
+    // interned joined id, so the checker needs the interner to split them.
+    auto set_name_text_resolver(void* context,
+                                bool (*resolver)(void* context, std::uint32_t id,
+                                                 std::string_view* text)) noexcept -> void;
+
     [[nodiscard]] auto result() const noexcept -> const CheckedProgram&;
     [[nodiscard]] auto error_count() const noexcept -> std::uint32_t;
 
@@ -88,6 +95,8 @@ private:
     std::uint32_t errors_ = 0;
     std::uint32_t instantiation_count_ = 0;
     TypeCheckState* state_ = nullptr;
+    void* name_text_context_ = nullptr;
+    bool (*name_text_resolver_)(void* context, std::uint32_t id, std::string_view* text) = nullptr;
 };
 
 [[nodiscard]] constexpr auto effect_bit(Effect effect) noexcept -> std::uint32_t {

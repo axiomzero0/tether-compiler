@@ -37,7 +37,7 @@ constexpr std::uint32_t kMoveLiteral = 5U;          // u32 literal rejected by m
 
 // --- Cases.
 
-// CEP:ID: TEST-100
+// CEP:ID: TEST-40
 // CEP:WHAT: copy() requires a trivially copyable or deriving type; a plain struct is rejected and a u32 passes.
 // CEP:WHY: TTH-007 copy semantics: Buffer without the Copy attribute must fail while the primitive checks.
 // CEP:STATUS: complete
@@ -68,7 +68,7 @@ void case_copy_non_copy_reject() {
     expect_accept(trivial, *make_module(trivial.arena, {accept_fn}));
 }
 
-// CEP:ID: TEST-101
+// CEP:ID: TEST-41
 // CEP:WHAT: borrow, borrow_mut, reborrow, and reborrow_mut produce reference types and end_borrow closes them.
 // CEP:WHY: TTH-015 borrow vocabulary: the shared and mutable builtins must check against ref and ref mut types inside one body.
 // CEP:STATUS: complete
@@ -116,7 +116,7 @@ void case_end_borrow_reject() {
     expect_reject(fx, *make_module(fx.arena, {main_fn}), core::DiagId::type_mismatch);
 }
 
-// CEP:ID: TEST-102
+// CEP:ID: TEST-42
 // CEP:WHAT: checked_, wrapping_, saturating_, and overflowing_ arithmetic methods typecheck against the operand type.
 // CEP:WHY: TTH-007 reserved arithmetic vocabulary: all four prefixes must resolve as u32 methods returning u32.
 // CEP:STATUS: complete
@@ -145,7 +145,7 @@ void case_checked_wrapping_arith_accept() {
     expect_accept(fx, *make_module(fx.arena, {main_fn}));
 }
 
-// CEP:ID: TEST-103
+// CEP:ID: TEST-43
 // CEP:WHAT: trunc_into narrows, from widens, and try_from returns the (value, bool) pair, while widening through trunc_into is rejected.
 // CEP:WHY: TTH-007 explicit conversions: only the legal source and target combinations may check, so u64 to u8 through trunc_into passes and u8 to u64 fails.
 // CEP:STATUS: complete
@@ -182,7 +182,7 @@ void case_conversion_method_typing() {
     expect_reject(rejecting, *make_module(rejecting.arena, {reject_fn}), core::DiagId::type_mismatch);
 }
 
-// CEP:ID: TEST-104
+// CEP:ID: TEST-44
 // CEP:WHAT: The ? operator unwraps user-declared Result-shaped enums and rejects every other operand.
 // CEP:WHY: TTH-015 reserved operator: Result<T, E> with Ok and Err variants must propagate through panic effects, while a bare u32 operand must fail.
 // CEP:STATUS: complete
@@ -230,7 +230,7 @@ void case_question_operator() {
     expect_reject(rejecting, *make_module(rejecting.arena, {reject_fn}), core::DiagId::type_mismatch);
 }
 
-// CEP:ID: TEST-105
+// CEP:ID: TEST-45
 // CEP:WHAT: Calling an io-effect callee from an effects-free caller is rejected, and declaring io on the caller accepts it.
 // CEP:WHY: TTH-016 effect discipline: the callee mask must be a subset of the caller mask or effect_missing fires.
 // CEP:STATUS: complete
@@ -258,7 +258,7 @@ void case_effect_missing_reject() {
     expect_accept(accepting, *make_module(accepting.arena, {logger_fn2, caller2}));
 }
 
-// CEP:ID: TEST-106
+// CEP:ID: TEST-46
 // CEP:WHAT: panic and abort demand the panic effect, and a declared caller propagates it to its own callers.
 // CEP:WHY: TTH-016: the reserved abort builtin must fail inside an effects-free function while the declared chain passes.
 // CEP:STATUS: complete
@@ -284,7 +284,7 @@ void case_panic_effect_propagation() {
     expect_reject(rejecting, *make_module(rejecting.arena, {quiet_fn}), core::DiagId::effect_missing);
 }
 
-// CEP:ID: TEST-107
+// CEP:ID: TEST-47
 // CEP:WHAT: An extern function needs a declared effect, and callers must carry that effect to reach it.
 // CEP:WHY: TTH-016 extern contract: a bare extern must be rejected at registration and an io extern must be callable only under io.
 // CEP:STATUS: complete
@@ -320,7 +320,7 @@ void case_extern_effects() {
     expect_accept(accepting, *make_module(accepting.arena, {extern_block2, caller2}));
 }
 
-// CEP:ID: TEST-108
+// CEP:ID: TEST-48
 // CEP:WHAT: Raw-pointer dereference is legal only inside an unsafe block.
 // CEP:WHY: TTH-016 unsafe authority: the guarded dereference must check while the bare dereference must fail with unsafe_outside_block.
 // CEP:STATUS: complete
@@ -348,7 +348,7 @@ void case_unsafe_block_authority() {
     expect_reject(rejecting, *make_module(rejecting.arena, {reject_fn}), core::DiagId::unsafe_outside_block);
 }
 
-// CEP:ID: TEST-109
+// CEP:ID: TEST-49
 // CEP:WHAT: Exceeding the instantiation budget emits the capacity diagnostic.
 // CEP:WHY: TTH-016 bounded checking: k_max_instantiations plus one distinct Box<[u8; n]> instantiations must trip driver_capacity_exceeded.
 // CEP:STATUS: complete
@@ -376,7 +376,7 @@ void case_instantiation_budget_fires() {
     expect_reject(fx, *make_module(fx.arena, {box_struct, main_fn}), core::DiagId::driver_capacity_exceeded);
 }
 
-// CEP:ID: TEST-110
+// CEP:ID: TEST-50
 // CEP:WHAT: Fn pointer types carry a full signature and fn values call through them.
 // CEP:WHY: TTH-003 fn types: inc must coerce to fn(u32) -> u32 at the apply call site and the indirect call must typecheck.
 // CEP:STATUS: complete
@@ -404,7 +404,7 @@ void case_fn_ptr_type_and_call() {
     expect_accept(fx, *make_module(fx.arena, {inc_fn, apply_fn, main_fn}));
 }
 
-// CEP:ID: TEST-111
+// CEP:ID: TEST-51
 // CEP:WHAT: move takes a place and drop discharges the moved value explicitly, while moving a literal is rejected.
 // CEP:WHY: TTH-015 reserved move and drop vocabulary: the owned buffer must move into c and then into drop, and move of a u32 literal must fail.
 // CEP:STATUS: complete

@@ -181,7 +181,7 @@ struct LexResult {
 // CEP:ASSUMES: the arena holds one more interner table; the corpus view outlives the call.
 // CEP:COST: O(corpus bytes) with arena-only allocation.
 // CEP:EVIDENCE: the tokens and errors fields of the summary block.
-// CEP:ID: BENCH-100
+// CEP:ID: BENCH-1
 auto lex_once(std::string_view corpus, BumpArena& arena) -> LexResult {
     LexResult result{};
     Interner interner{};
