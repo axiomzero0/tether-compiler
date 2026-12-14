@@ -3,6 +3,8 @@
 Applies the TTH-015 explicit conversion rules for one method call shape.
 
 Source: `cold/sema/typecheck_types.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

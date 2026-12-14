@@ -3,6 +3,8 @@
 proves multi-file compilation end to end through the real driver: two input files form one program, the pub-plus-import call resolves, and the merged IR carries both files' symbols.
 
 Source: `tests/conformance/conformance_main.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

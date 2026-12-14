@@ -3,6 +3,8 @@
 Checks a function body against its registered signature.
 
 Source: `cold/sema/typecheck.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

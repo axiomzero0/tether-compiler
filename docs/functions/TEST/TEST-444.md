@@ -3,6 +3,8 @@
 proves enum variant construction compiles end to end and the emitted module defines the picker and its caller with the call argument constructing the variant value.
 
 Source: `tests/conformance/conformance_rows2.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

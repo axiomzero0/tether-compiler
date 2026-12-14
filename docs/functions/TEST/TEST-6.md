@@ -3,6 +3,8 @@
 A let mut u32 cell is one size-4 alloca with an initializer store, assignment stores into the same cell, and reads load it; the cell never carries the join flag.
 
 Source: `tests/unit/ir/tir_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

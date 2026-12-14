@@ -3,6 +3,8 @@
 Parses prefix operators: negation, logical not, bitwise-not (collapsed onto UnaryOp::not_, documented gap), dereference, shared and mutable address-of, and move.
 
 Source: `hot/parser/parser_expr.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

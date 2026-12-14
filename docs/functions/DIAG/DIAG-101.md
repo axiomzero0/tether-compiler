@@ -3,6 +3,8 @@
 Renders one diagnostic as its canonical single-line text form.
 
 Source: `cold/core/diag.cpp`. Domain: `DIAG`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

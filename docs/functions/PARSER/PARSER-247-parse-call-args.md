@@ -3,6 +3,8 @@
 Parses a call argument list with optional trailing commas.
 
 Source: `hot/parser/parser_expr.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

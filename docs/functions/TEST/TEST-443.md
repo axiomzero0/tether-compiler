@@ -3,6 +3,8 @@
 proves the driver pipeline specializes a generic call site end to end: the emitted IR defines the id$u32 instance, calls it, and carries no uninstantiated original body.
 
 Source: `tests/conformance/conformance_rows2.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 proves the bounded-walk protocol: a while loop keeps the obligation encoded, stamps a nonempty limitation, and counts the function in bound_limited.
 
 Source: `tests/unit/verify/verify_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

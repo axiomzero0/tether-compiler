@@ -3,6 +3,8 @@
 Mangles a monomorphized instance's symbol by appending one deterministic type tag per resolved generic argument.
 
 Source: `cold/codegen/llvm_emit_module.cpp`. Domain: `CODEGEN`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 Validates an impl declaration: target typing, trait existence, duplicate rejection, method signatures, effect narrowing, and operator restrictions.
 
 Source: `cold/sema/typecheck_decl.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

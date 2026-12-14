@@ -3,6 +3,8 @@
 Two independent builds of the same source produce identical opcode, operand, flag, and block-target sequences.
 
 Source: `tests/unit/ir/tir_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

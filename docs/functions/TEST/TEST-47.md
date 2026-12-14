@@ -3,6 +3,8 @@
 An extern function needs a declared effect, and callers must carry that effect to reach it.
 
 Source: `tests/unit/sema/typecheck_reserved_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

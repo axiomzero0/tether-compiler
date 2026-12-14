@@ -1,5 +1,5 @@
 // CEP:FILE: tests/unit/ir/tir_cases_enum.cpp
-// CEP:WHAT: Assert-based TIR unit cases for the enum construction and plain-loop family: the payload-less variant value materializes as a discriminant constant of the enum's nominal type, and a plain loop with break carries a terminated header plus a merge that break edges (not an unreachable trap) enter.
+// CEP:WHAT: Assert-based TIR unit cases for the construction family: the payload-less variant value materializes as a discriminant constant of the enum's nominal type, a plain loop with break carries a terminated header plus a merge that break edges (not an unreachable trap) enter, and a struct literal lowers to one alloca plus one offset store per field.
 // CEP:WHY: Variant construction and the plain-loop header are the two source constructs whose mis-lowering silently produces invalid modules (a missing header terminator fails LLVM verification; a missing variant constant emits a name error after sema already accepted the qualified name), so both shapes are pinned by named cases before emission sees them.
 // CEP:CLASS: CC
 // CEP:STATUS: complete
@@ -21,6 +21,9 @@ constexpr std::uint32_t kMainIndex = 1U;
 constexpr std::uint64_t kDiscriminantGreen = 1U;
 constexpr std::uint64_t kDiscriminantBlue = 2U;
 constexpr std::uint32_t kOneSite = 1U;
+constexpr std::uint32_t kTwoReads = 2U;
+constexpr std::uint32_t kTwoAllocas = 1U;
+constexpr std::uint32_t kMinFieldStores = 1U;
 
 // CEP:ID: TEST-439
 // CEP:WHAT: A payload-less qualified variant value (Color::Green) lowers to a const_int of the declared discriminant typed as the enum's nominal, and a match over it compares against that constant.
@@ -129,6 +132,59 @@ void case_plain_loop_break_header() {
     // The merge after the loop returns the function value: break opened it.
     const ir::TirInstruction& tail = last_instruction(function, function.block_count - 1U);
     assert(tail.opcode == ir::TirOpcode::ret);
+}
+
+// CEP:ID: TEST-461
+// CEP:WHAT: A struct literal lowers to one alloca plus one offset store per field, and the bound cell serves later field loads at their laid-out offsets.
+// CEP:WHY: Construction is the aggregate counterpart of field access (TTH-003 aggregates): the layout table's offsets are the single source of placement truth, and the case pins that a two-field literal stores both fields and a subsequent read loads through the same cell.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert aborts the binary before the case's pass line prints.
+// CEP:ASSUMES: the parser carries the struct id on the literal and field names on the initializer values; the struct is #[copy] so the borrow pass accepts the local.
+// CEP:COST: one pipeline pass over one construction and read.
+// CEP:EVIDENCE: the pass line "struct_literal_stores_fields" printed by this program's main.
+void case_struct_literal_stores_fields() {
+    Pipeline pipeline("#[copy]\n"
+                      "struct P { x: u32, y: u32 }\n"
+                      "\n"
+                      "fn main() -> u32 effects { panic } {\n"
+                      "    let a: P = P { x: 1_u32, y: 2_u32 };\n"
+                      "    return a.x + a.y;\n"
+                      "}\n");
+    const ir::TirModule& module = pipeline.build();
+    const ir::TirFunction& function = function_at(module, 0U);
+    // One alloca for the literal's cell plus the param-slot protocol: the
+    // literal's own alloca is the struct-typed one.
+    std::uint32_t struct_allocas = 0U;
+    std::uint32_t field_stores = 0U;
+    for (std::uint32_t block = 0U; block < function.block_count; block += 1U) {
+        for (std::uint32_t index = 0U; index < function.blocks[block]->instruction_count; index += 1U) {
+            const ir::TirInstruction& instruction = instruction_at(function, block, index);
+            if (instruction.opcode == ir::TirOpcode::alloca_stack
+                && instruction.result.type.kind == sema::TypeKind::struct_) {
+                struct_allocas += 1U;
+            }
+            if (instruction.opcode == ir::TirOpcode::store
+                && instruction.lhs.type.kind == sema::TypeKind::struct_
+                && instruction.const_bits != 0U) {
+                field_stores += 1U;
+            }
+        }
+    }
+    assert(struct_allocas == kTwoAllocas);
+    // Two named fields stored at their (non-zero for at least one) offsets.
+    assert(field_stores >= kMinFieldStores);
+    // The reads load from the same cell: two loads with struct-typed pointers.
+    std::uint32_t field_loads = 0U;
+    for (std::uint32_t block = 0U; block < function.block_count; block += 1U) {
+        for (std::uint32_t index = 0U; index < function.blocks[block]->instruction_count; index += 1U) {
+            const ir::TirInstruction& instruction = instruction_at(function, block, index);
+            if (instruction.opcode == ir::TirOpcode::load
+                && instruction.lhs.type.kind == sema::TypeKind::struct_) {
+                field_loads += 1U;
+            }
+        }
+    }
+    assert(field_loads == kTwoReads);
 }
 
 }

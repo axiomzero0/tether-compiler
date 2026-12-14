@@ -3,6 +3,8 @@
 Builds the model: collects headers and imports, rejects duplicate module paths, unknown, duplicate, and self imports, and orders files by import dependencies.
 
 Source: `cold/sema/multifile.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

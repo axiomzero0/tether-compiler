@@ -3,6 +3,8 @@
 interns one byte view: returns the existing id for equal text, otherwise stores the bytes and a chained entry in the reserved tables and returns the fresh id.
 
 Source: `hot/lexer/interner.cpp`. Domain: `LEXER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

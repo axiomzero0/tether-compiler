@@ -322,6 +322,7 @@ const tether::test::CheckCase kCheckCases[] = {
     {"generic_nested_specialization", case_generic_nested_specialization},
     {"enum_variant_construct_const", case_enum_variant_construct_const},
     {"plain_loop_break_header", case_plain_loop_break_header},
+    {"struct_literal_stores_fields", case_struct_literal_stores_fields},
 };
 
 }

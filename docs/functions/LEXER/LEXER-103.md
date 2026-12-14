@@ -3,6 +3,8 @@
 skips whitespace and line comments and consumes possibly nested block comments until the next token start or end of input.
 
 Source: `hot/lexer/lexer.cpp`. Domain: `LEXER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

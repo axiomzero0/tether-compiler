@@ -3,6 +3,8 @@
 Assembles the llvm::Module from TIR: extern declarations, functions with block-ordered instructions, the result-cell phi protocol, and the deterministic extern callee table.
 
 Source: `include/tether/codegen/llvm_emit_internal.hpp`. Domain: `CODEGEN`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 Checks one statement and dispatches by node kind.
 
 Source: `cold/sema/typecheck_pattern.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

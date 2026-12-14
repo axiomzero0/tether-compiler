@@ -3,6 +3,8 @@
 proves the empty counted loop compiles end to end: 0..0 takes the merge edge immediately and the body never runs.
 
 Source: `tests/conformance/conformance_rows2.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

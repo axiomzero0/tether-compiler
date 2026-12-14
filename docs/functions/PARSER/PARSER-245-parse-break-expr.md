@@ -3,6 +3,8 @@
 Parses `break [label] [value]` with an optional loop label and break value.
 
 Source: `hot/parser/parser_flow.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

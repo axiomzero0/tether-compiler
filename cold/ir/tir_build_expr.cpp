@@ -169,6 +169,8 @@ struct ArithPlan {
     case ast::NodeKind::expr_cast:
     case ast::NodeKind::expr_conversion:
         return lower_cast(expr);
+    case ast::NodeKind::expr_struct:
+        return lower_struct_literal(expr);
     case ast::NodeKind::expr_block:
     case ast::NodeKind::expr_unsafe:
         if (expr.body != nullptr) {
@@ -341,9 +343,9 @@ struct ArithPlan {
 // CEP:WHY: Integer negation of the minimum value overflows, so it reuses the checked-subtract panic path; move marks an ownership transfer through move_value.
 // CEP:STATUS: complete
 // CEP:FAILURE: unsupported operators and non-place address-of targets emit lower_unsupported_construct.
-// CEP:ASSUMES: deref operands are pointer/reference typed with an element type; addr_of reads the operand place (cell-backed locals and direct bindings alike), so the address names the operand slot.
-// CEP:COST: O(1) instructions per operator.
-// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp unary and move cases.
+// CEP:ASSUMES: deref operands are pointer/reference typed with an element type; addr_of reads the operand place — a cell-backed local hands out its cell, and a direct binding demotes to a fresh cell (one alloca, one store) on the first address-of so the reference names a real slot; the demotion is idempotent through the binding's direct flag.
+// CEP:COST: O(1) instructions per operator; a first address-of on a direct binding adds one alloca and one store.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp unary and move cases; the addr_of_direct_binding conformance row.
 // CEP:ID: TIR-137
 [[nodiscard]] auto TirBuilder::FunctionState::lower_unary(const ast::Expr& expr) noexcept
     -> ExprResult {
@@ -399,12 +401,33 @@ struct ArithPlan {
             return lower_unsupported(expr);
         }
         Binding* binding = find_binding(expr.lhs->name_id);
-        if (binding == nullptr || binding->direct) {
+        if (binding == nullptr) {
             return lower_unsupported(expr);
+        }
+        if (binding->direct) {
+            // A direct binding (immutable let) carries its value inline, so
+            // there is no place to point at yet. Demote it to a cell first:
+            // one alloca plus one store materializes the place every later
+            // read and this reference share, matching the mut-binding
+            // protocol (the binding's direct flag flips so the demotion is
+            // once, on the first address-of).
+            const TirValue cell = emit_alloca(binding->type, 0U);
+            if (cell.id == 0U || binding->value.id == 0U) {
+                return lower_unsupported(expr);
+            }
+            emit_store(cell, binding->value, 0U, 0U);
+            binding->value = cell;
+            binding->direct = false;
         }
         TirType ref_type{};
         ref_type.kind = sema::TypeKind::ref_shared;
-        ref_type.element = binding->type.element;
+        TirType* element = arena->make<TirType>();
+        if (element == nullptr) {
+            arena_failed = true;
+            return lower_unsupported(expr);
+        }
+        *element = binding->type;
+        ref_type.element = element;
         result.type = ref_type;
         result.value = binding->value;
         return result;

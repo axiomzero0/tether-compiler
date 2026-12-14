@@ -3,6 +3,8 @@
 proves a continue inside a counted loop lands in the latch block so the emitted IR carries exactly one plain counter add that runs on both the continue and natural back edges.
 
 Source: `tests/conformance/conformance_main.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

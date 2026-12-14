@@ -3,6 +3,8 @@
 proves the decreases row: the clause produces a kind "decreases" obligation that is never required and carries no query.
 
 Source: `tests/unit/verify/verify_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

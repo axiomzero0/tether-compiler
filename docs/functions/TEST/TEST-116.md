@@ -3,6 +3,8 @@
 proves struct, enum, and union declarations carry fields, payloads, discriminants, and generic parameters.
 
 Source: `tests/unit/parser/parser_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

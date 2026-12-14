@@ -3,6 +3,8 @@
 proves the unit header shape: module and import declarations land in the Module header fields with exact joined path text, and a headerless unit keeps zero paths.
 
 Source: `tests/unit/parser/parser_module_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 A clean program passes the type checker and the ownership walk with zero diagnostics.
 
 Source: `tests/unit/sema/borrow_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

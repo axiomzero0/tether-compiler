@@ -3,6 +3,8 @@
 proves if/while/for forms: parenthesized conditions, else-if chains, unparenthesized rejection, and exclusive range iteration.
 
 Source: `tests/unit/parser/parser_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

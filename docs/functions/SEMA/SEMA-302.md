@@ -3,6 +3,8 @@
 Types a method call: checked-arith, explicit conversion methods, impl methods, and trait-object methods.
 
 Source: `cold/sema/typecheck_call.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

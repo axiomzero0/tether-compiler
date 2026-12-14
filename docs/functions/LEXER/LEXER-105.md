@@ -3,6 +3,8 @@
 scans integer and floating literals with base prefixes 0b, 0o, 0x, digit separators, optional fraction and exponent, and a mandatory suffix from the closed suffix set (LEX-005, LEX-006).
 
 Source: `hot/lexer/lexer.cpp`. Domain: `LEXER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

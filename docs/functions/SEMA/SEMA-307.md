@@ -3,6 +3,8 @@
 Types a match expression: per-arm pattern shape, guards, uniform arm types, and exhaustiveness.
 
 Source: `cold/sema/typecheck_pattern.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

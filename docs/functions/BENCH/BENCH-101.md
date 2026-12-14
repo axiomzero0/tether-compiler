@@ -3,6 +3,8 @@
 builds the synthetic corpus by cycling the line shapes until the byte budget is reached.
 
 Source: `benches/hot/lexer_bench.cpp`. Domain: `BENCH`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

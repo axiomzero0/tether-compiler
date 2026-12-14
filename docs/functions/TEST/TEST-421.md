@@ -3,6 +3,8 @@
 proves the cross-file visibility gate through the real driver: a call into an imported module without the import line reports name_not_imported and exits with the diagnostics code.
 
 Source: `tests/conformance/conformance_main.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 asserts one source is rejected by the pipeline with the given diagnostic id.
 
 Source: `tests/conformance/conformance_main.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

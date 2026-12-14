@@ -16533,120 +16533,143 @@ pub fn decode_opcode(opcode: u8) -> Result<OpcodeInfo, DecodeError> {
 
 ## 69.23 Lint rule catalog
 
-**Activation status (0.1 scoping amendment, Law 8).** The 25 rules below are the designed TTH lint surface: each names the check primitive that will enforce it, and each must have a `### Rule` heading here (Ch. 50.3 DOC-SYNC contract). None of them is a key in `.cep/cep_lint.json` in 0.1: the 0.1 lint scope is the repository-hygiene catalog of chapter 50 (headers, blocks, status values, magic numbers, naming, doc-sync, rosetta, secrets, unsafe docs) plus the DiagId registry. The compile-time contract that `CEP-LINT-TTH-EFFECTS-DECL` describes is live through the front end's own `parse_missing_effects` diagnostic; the remaining rules await the semantic scanners (`tether_dialect_policy`, `type_usage_policy`, `resource_flow_policy`, and kin) that consume resolved semantic models rather than flat text. Law 8 forbids documenting a check as active when it is not: this section states the split honestly, and activating a TTH rule means (1) its key exists in `.cep/cep_lint.json`, (2) a self-test scenario exercises it, and (3) this section names it among the activated set.
+**Activation status (0.1 scoping amendment, Law 8).** The 23 rules below are the designed TTH lint surface: each names the check primitive that will enforce it, and each must have a `### Rule` heading here (Ch. 50.3 DOC-SYNC contract). None of them is a key in `.cep/cep_lint.json` in 0.1: the 0.1 lint scope is the repository-hygiene catalog of chapter 50 (headers, blocks, status values, magic numbers, naming, doc-sync, rosetta, secrets, unsafe docs) plus the DiagId registry. The compile-time contract that `CEP-LINT-TTH-EFFECTS-DECL` describes is live through the front end's own `parse_missing_effects` diagnostic; the remaining rules await the semantic scanners (`tether_dialect_policy`, `type_usage_policy`, `resource_flow_policy`, and kin) that consume resolved semantic models rather than flat text. Law 8 forbids documenting a check as active when it is not: this section states the split honestly, and activating a TTH rule means (1) its key exists in `.cep/cep_lint.json`, (2) a self-test scenario exercises it, and (3) this section names it among the activated set.
 
 ### Rule CEP-LINT-TTH-DIALECT
 **Severity 1. Sections: 69.2. Check: `tether_dialect_policy`.**
+**Enforcement (0.1):** Not lint-enforced in 0.1. The canonical forms are partly enforced in-band: no compound-assignment token exists in the 0.1 token set, and the parser rejects reserved forms and malformed attributes (parse_reserved_construct, parse_invalid_attribute); the full rejected-pattern census awaits the tether_dialect_policy scanner.
 Rejects non-canonical forms: `@` attributes, trailing `effects {}`, `drop(x)` without `move`, non-turbofish lifetime args, `&x` in expression position, compound assignment, overloaded operators in CEP&T-0. Requires `.cep/tether_dialect.json`.
 Parameters: `dialect_path`, `rejected_patterns`.
 
 ### Rule CEP-LINT-TTH-TYPE-ANNOT
 **Severity 1. Sections: 69.6, TTH-003 §2.1. Check: `tether_decl_policy`.**
+**Enforcement (0.1):** Not lint-enforced in 0.1. The compile-time contract is live: sema emits type_no_inference for every let/var/const/param lacking an annotation.
 Every `let`/`var`/`const`/`static`/param/return/struct field must carry an explicit type. `_` placeholders and omitted generic args are violations.
 Parameters: `decl_keywords`, `placeholder_token`.
 
 ### Rule CEP-LINT-TTH-LITERAL-SUFFIX
 **Severity 1. Sections: 69.6, TTH-002 §5. Check: `numeric_literal_policy` (suffix mode).**
+**Enforcement (0.1):** Not lint-enforced in 0.1. The compile-time contract is live: the lexer emits lex_unsuffixed_integer for unsuffixed and lex_invalid_suffix for mismatched numeric literals.
 Every numeric literal must carry a Tether type suffix. Unsuffixed literals in `.tth` are violations regardless of context.
 Parameters: `suffixes`, `exempt_contexts` (none by default).
 
 ### Rule CEP-LINT-TTH-EFFECTS-DECL
 **Severity 0. Sections: 69.12, TTH-007-INV-001. Check: `tether_fn_attr_policy`.**
+**Enforcement (0.1):** Not lint-enforced in 0.1. The compile-time contract is live: the parser emits parse_missing_effects for every fn without an effects clause.
 Every `fn` (including trait methods, `extern` declarations, and `impl` methods) must carry `#[effects(...)]`. Missing declaration is Severity 0.
 Parameters: `required_attrs`.
 
 ### Rule CEP-LINT-TTH-CONTEXT-DECL
 **Severity 0. Sections: 69.12, TTH-007 §8. Check: `tether_fn_attr_policy`.**
+**Enforcement (0.1):** Not enforced in 0.1. The 0.1 surface defines no #[contexts] attribute; the rule activates with the execution-context vocabulary of 69.12.
 Every `fn` must carry `#[contexts(...)]`. Implicit task-only default is rejected.
 Parameters: `required_attrs`, `allowed_contexts`.
 
 ### Rule CEP-LINT-TTH-EFFECT-COMMENT
 **Severity 1. Sections: 69.22. Check: `attr_comment_agreement`.**
+**Enforcement (0.1):** Not enforced in 0.1. The comment schema of 69.22 defines no CEP:TTH-EFFECTS/CEP:TTH-CONTEXT fields; awaits the attr_comment_agreement wiring.
 `CEP:TTH-EFFECTS` and `CEP:TTH-CONTEXT` must textually match the actual attributes. Drift is a Law 8 defect.
 Parameters: `field_attr_pairs`.
 
 ### Rule CEP-LINT-TTH-HOT-ALLOC
 **Severity 0. Sections: 69.10, TTH-007 §13. Check: `banned_token_policy` (class-scoped).**
+**Enforcement (0.1):** Not enforceable in 0.1: the 0.1 language surface defines no allocation API (no Box/Vec/String/format!; the pipeline itself is arena-only), so the banned tokens cannot appear in checked Tether source. Implementation-side hot-path hygiene runs today as the configured CEP-LINT-HOT-BANNED rule over the compiler's own CEP-0 sources.
 In CEP&T-0: `Heap`, `allocate_value`, `allocate_layout`, `Box`, `Vec`, `String`, `Rc`, `Arc`, `format!`, `print!`, `std::` paths, and any `allocation(...)`/`deallocation(...)` effect.
 Parameters: `applies_to_classes`, `tokens`, `effect_bans`.
 
 ### Rule CEP-LINT-TTH-HOT-DYN
 **Severity 0. Sections: 69.19. Check: `banned_token_policy`.**
+**Enforcement (0.1):** Not enforced in 0.1. dyn Trait parses and types (TypeKind::trait_object) but no CEP&T-0 crate exists to scan; the rule activates with the first device crate.
 `dyn ` in any type position within CEP&T-0.
 Parameters: `applies_to_classes`, `tokens`.
 
 ### Rule CEP-LINT-TTH-HOT-PANIC
 **Severity 0. Sections: 69.14. Check: `banned_token_policy`.**
+**Enforcement (0.1):** Partially live in 0.1: the abort policy is the implemented panic path — every checked overflow and division trap lowers to the tether_panic noreturn call and no unwind exists in the pipeline (TTH-009). The std-style token bans (unwrap/expect/todo!) target APIs that do not exist in the 0.1 surface.
 `panic!`, `unwrap`, `expect`, `todo!`, `unimplemented!`, `unreachable!` without a discharged proof reference, and `unwind` panic policy in CEP&T-0.
 Parameters: `tokens`, `proof_suppression_field`.
 
 ### Rule CEP-LINT-TTH-ATOMIC-ORDER
 **Severity 0. Sections: 69.13, TTH-008 §4.1. Check: `call_arg_policy`.**
+**Enforcement (0.1):** Partially live in 0.1: TIR carries atomic_load/atomic_store/atomic_rmw with the ordering encoded in the instruction flags (emission lowers them to LLVM atomics); no source-level atomic method surface exists yet for the ordering-argument check.
 Every atomic op must pass an explicit `Ordering::` argument. Invalid ordering combinations are flagged.
 Parameters: `atomic_methods`, `ordering_arg_position`, `invalid_pairs`.
 
 ### Rule CEP-LINT-TTH-MMIO-RAW
 **Severity 0. Sections: 69.11, TTH-005 §15.4. Check: `type_usage_policy`.**
+**Enforcement (0.1):** Not enforceable in 0.1: no Device-domain types or Mmio<T, A> wrapper exist in the language surface (the 69.11 device types arrive with the device tier).
 Ordinary `&`/`&mut` references to `Device`-domain types, and dereference of `*mut[Device]` outside the `Mmio<T, A>` API.
 Parameters: `device_domains`, `allowed_wrappers`.
 
 ### Rule CEP-LINT-TTH-DMA-STATE
 **Severity 0. Sections: 69.11, TTH-005 §16. Check: `ownership_state_policy`.**
+**Enforcement (0.1):** Not enforceable in 0.1: no DmaBuffer or DeviceOwned types exist in the surface.
 CPU access to a `DmaBuffer` in `DeviceOwned` state; missing `sync_for_*` on non-coherent domains; reclamation before `complete()`.
 Parameters: `state_types`, `transition_methods`, `coherency_methods`.
 
 ### Rule CEP-LINT-TTH-MUSTCONSUME
 **Severity 0. Sections: 69.9. Check: `resource_flow_policy`.**
+**Enforcement (0.1):** Compile-time contract live in 0.1 through the borrow checker: missing_destruction and unused_owned_value fire when an owned value reaches scope exit or is overwritten without a consuming terminal action (TTH-004 section 10.1); the lint spelling awaits resource_flow_policy.
 `MustConsume` values reaching scope exit, error-propagation paths, or overwrite without `move`/`drop`/`defer`/consuming call.
 Parameters: `capability_name`, `terminal_ops`.
 
 ### Rule CEP-LINT-TTH-DROP-MOVE
 **Severity 1. Sections: 69.2 C-05. Check: `call_arg_policy`.**
+**Enforcement (0.1):** Compile-time contract live in 0.1 through the borrow checker: use_after_move, move_of_borrowed, and double_destruction cover the move-out and double-drop frauds (TTH-004); the flat_code_regex spelling census awaits activation.
 `drop(...)` argument must be a `move` expression.
 Parameters: `fn_name`, `required_arg_form`.
 
 ### Rule CEP-LINT-TTH-BORROW-EXPLICIT
 **Severity 1. Sections: 69.8. Check: `flat_code_regex`.**
+**Enforcement (0.1):** Partially live in 0.1: reference formation at expression level goes through the addr_of operator spelling, and unsafe dereference of raw pointers requires bare unsafe (unsafe_outside_block); the pattern census of &/&mut in expression position awaits the dialect scanner.
 Reference formation must use `borrow::<'a>` / `borrow_mut::<'a>` / `reborrow*::<'a>`; `&`/`&mut` in expression position is rejected.
 Parameters: `pattern`, `type_position_exemption`.
 
 ### Rule CEP-LINT-TTH-ASSUME
 **Severity 0. Sections: 69.15. Check: `attribute_presence_policy`.**
+**Enforcement (0.1):** Compile-time contract live in 0.1 at the verification gate: Profile C rejects unauthorized assumptions (verify_unauthorized_assumption) per TTH-006 section 4.2; the blanket CEP&T-0 ban and waiver census await attribute_presence_policy.
 `assume` / `#[assume(...)]` in CEP&T-0 is banned outright; elsewhere requires waiver ID + TCB manifest entry.
 Parameters: `banned_classes`, `waiver_field`.
 
 ### Rule CEP-LINT-TTH-PROOF-STATUS
 **Severity 0. Sections: 69.15, Ch. 54.3, 65.7. Check: `proof_manifest_policy`.**
+**Enforcement (0.1):** Live in 0.1 at the verification layer, not the lint: Profile B writes the obligations manifest (tether.obl.* ids with .smt2 payloads) and Profile C gates on discharged verdicts (verify_unproven_obligation, verify_missing_verdicts) per TTH-006 section 4.2; the .ttp proof-artifact census awaits proof_manifest_policy.
 `CEP:TTH-CONTRACT` must state profile and counts; `proven` claims require a `.ttp` artifact with zero holes and zero `sorry`. Any mismatch is an Integrity Breach.
 Parameters: `manifest_glob`, `forbidden_markers`, `required_checkers`.
 
 ### Rule CEP-LINT-TTH-UNSAFE-CONTRACT
 **Severity 1 (0 if effect/ownership bypass detected). Sections: 69.16. Check: `unsafe_doc_policy`.**
+**Enforcement (0.1):** Compile-time contract live in 0.1: unsafe_outside_block and unsafe_missing_contract fire on bare unsafe operations and missing contracts (TTH-010); the compiler's own implementation sources additionally run the configured CEP-LINT-UNSAFE-DOC rule; the contract-ID pattern census awaits the extended scanner.
 Every `unsafe` block/`fn`/`impl` requires `# Safety` obligations + `CEP:UNSAFE` + contract ID. `unsafe` inside `#[effects()]` reaching a banned effect escalates to Integrity Breach.
 Parameters: `required_fields`, `contract_id_pattern`, `escalation_patterns`.
 
 ### Rule CEP-LINT-TTH-CAPACITY-MAGIC
 **Severity 0. Sections: 69.10, Ch. 11. Check: `const_generic_policy`.**
+**Enforcement (0.1):** Not enforced in 0.1: const-generic capacities and stack lets do not exist in the surface yet (const generic parameters parse, but no capacity idiom is defined); awaits const_generic_policy.
 Const-generic capacities, `stack let` sizes, `#[repr(align(N))]`, and array lengths must reference named budget constants.
 Parameters: `exempt_values` (0, 1), `named_const_pattern`.
 
 ### Rule CEP-LINT-TTH-FFI-LAYOUT
 **Severity 0. Sections: 69.17. Check: `ffi_boundary_policy`.**
+**Enforcement (0.1):** Partially live in 0.1: extern blocks with ABI strings parse and lower through call_extern, and #[repr] attributes parse onto declarations; the exported-shape census (repr(C) at every boundary) awaits ffi_boundary_policy.
 Every `extern` block type and exported parameter/return type must be `#[repr(C)]`/`#[repr(transparent)]` or an opaque handle; every exported fn must be `extern "C"` with a stable symbol; no unwinding.
 Parameters: `abi_strings`, `repr_attrs`, `banned_by_value_types`.
 
 ### Rule CEP-LINT-TTH-NO-STD
 **Severity 0. Sections: 69.3. Check: `crate_attr_policy`.**
+**Enforcement (0.1):** Not enforceable in 0.1: no crate model exists (the pipeline compiles single programs over compilation units); the rule activates with the crate tier of 69.3.
 CEP&T-0 crates must declare `#![no_std]` and a runtime profile; transitive `std` linkage is rejected via the dependency manifest.
 Parameters: `required_crate_attrs`, `manifest_profile_key`.
 
 ### Rule CEP-LINT-TTH-TARGET-ISOLATION
 **Severity 0. Sections: 69.4, Ch. 38.30. Check: `path_attr_policy`.**
+**Enforcement (0.1):** Not enforceable in 0.1: no target/ directory or cfg(target_arch) attribute exists in the surface.
 `#[cfg(target_arch = ...)]`, `asm!`, and intrinsic paths outside `target/`.
 Parameters: `allowed_paths`, `attrs`, `tokens`.
 
 ### Rule CEP-LINT-TTH-GENERATED
 **Severity 1. Sections: 69.18, Ch. 32.7. Check: `generated_header_policy`.**
+**Enforcement (0.1):** Not enforceable in 0.1: no generated/ tree exists — every artifact under the repository is hand-maintained (the Rosetta generator emits documentation pages, not code).
 Files under `generated/` require generator identity, deterministic-output golden test, and emitted CEP comments.
 Parameters: `generated_paths`, `required_header_fields`.
 

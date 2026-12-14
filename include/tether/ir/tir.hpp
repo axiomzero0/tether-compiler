@@ -682,6 +682,7 @@ struct TirBuilder::FunctionState {
     [[nodiscard]] auto lower_literal(const ast::Expr& expr, const TirType& expected) noexcept
         -> ExprResult;
     [[nodiscard]] auto lower_ident(const ast::Expr& expr) noexcept -> ExprResult;
+    [[nodiscard]] auto lower_struct_literal(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_binary(const ast::Expr& expr, const TirType& expected) noexcept
         -> ExprResult;
     [[nodiscard]] auto lower_unary(const ast::Expr& expr) noexcept -> ExprResult;

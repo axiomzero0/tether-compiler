@@ -3,6 +3,8 @@
 Parses struct and union field lists over the shared field grammar with attributes, visibility, and mutability.
 
 Source: `hot/parser/parser_decls_items.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

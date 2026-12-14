@@ -3,6 +3,8 @@
 Precedence-climbing expression core (TTH-002 section 12): right-associative assignment and unary chains, left-associative lattice, `as` casts, ranges, non-associative equality/relational/range with chaining rejection, and reserved compound assignments and `??`.
 
 Source: `hot/parser/parser_expr.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

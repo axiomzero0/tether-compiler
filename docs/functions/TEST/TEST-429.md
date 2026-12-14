@@ -3,6 +3,8 @@
 Assert-based TIR unit cases for monomorphization: call-site specialization with (original, args) dedup, exclusion of uninstantiated generic originals from the module, and nested generic specialization through the mint worklist.
 
 Source: `tests/unit/ir/tir_cases_generic.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

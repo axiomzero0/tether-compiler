@@ -3,6 +3,8 @@
 An exclusive loan over a place with an active shared loan is a borrow conflict.
 
 Source: `tests/unit/sema/borrow_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

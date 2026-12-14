@@ -3,6 +3,8 @@
 Parses one pattern atom: wildcard, literal endpoints, tuple, reference, mut binding, identifier paths with variant payload / struct fields / `@` binding.
 
 Source: `hot/parser/parser_patterns.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

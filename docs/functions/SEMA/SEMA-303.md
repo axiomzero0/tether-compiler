@@ -3,6 +3,8 @@
 Types while loops, infinite loops, for loops, break, and continue.
 
 Source: `cold/sema/typecheck_expr.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

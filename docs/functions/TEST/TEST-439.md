@@ -3,6 +3,8 @@
 A payload-less qualified variant value (Color::Green) lowers to a const_int of the declared discriminant typed as the enum's nominal, and a match over it compares against that constant.
 
 Source: `tests/unit/ir/tir_cases_enum.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

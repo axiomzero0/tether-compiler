@@ -3,6 +3,8 @@
 proves a plain loop whose body breaks compiles end to end through LLVM verification, with the function returning its value past the loop and no unreachable trap inside it.
 
 Source: `tests/conformance/conformance_rows2.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

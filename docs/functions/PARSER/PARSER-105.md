@@ -3,6 +3,8 @@
 Parses a use declaration into one joined path id and rejects the reserved wildcard form.
 
 Source: `hot/parser/parser_decls.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

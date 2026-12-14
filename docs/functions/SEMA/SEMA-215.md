@@ -3,6 +3,8 @@
 Rejects impl methods whose effect or authority masks exceed the trait method's declared masks.
 
 Source: `cold/sema/typecheck_decl.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 Parameters bind to fresh values: a mutable parameter's entry store references its own param value, assignments through it hit its cell, and a plain parameter's uses are the param value itself.
 
 Source: `tests/unit/ir/tir_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

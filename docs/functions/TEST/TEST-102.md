@@ -3,6 +3,8 @@
 proves every accepted pattern form parses with its node kind: literal, negative literal, boolean, wildcard, guarded binding, mut binding, tuple, struct, path with payload, inclusive range, or, at-binding, and reference.
 
 Source: `tests/unit/parser/parser_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

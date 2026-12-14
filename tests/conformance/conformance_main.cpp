@@ -30,25 +30,21 @@
 #endif
 
 namespace {
-
 using tether::core::DiagId;
 using tether::driver::ExitCode;
 using tether::driver::Invocation;
 using tether::driver::Options;
-
 constexpr std::string_view kUseAfterMoveSource =
     "fn main() -> u32 effects { panic } {\n"
     "    let x: u32 = 5_u32;\n"
     "    let y: u32 = move x;\n"
     "    return x;\n"
     "}\n";
-
 constexpr std::string_view kUninitializedReadSource =
     "fn main() -> u32 effects { panic } {\n"
     "    let x: u32;\n"
     "    return x;\n"
     "}\n";
-
 constexpr std::string_view kUnsafeOutsideBlockSource =
     "fn main() -> u32 effects { panic } {\n"
     "    let x: u32 = 7_u32;\n"
@@ -56,14 +52,12 @@ constexpr std::string_view kUnsafeOutsideBlockSource =
     "    let v: u32 = *p;\n"
     "    return v;\n"
     "}\n";
-
 constexpr std::string_view kAssignImmutableSource =
     "fn main() -> u32 effects { panic } {\n"
     "    let x: u32 = 1_u32;\n"
     "    x = 2_u32;\n"
     "    return x;\n"
     "}\n";
-
 constexpr const char* kGoldenOutputPath = "conformance_golden.ll";
 constexpr std::string_view kGoldenFixtureName = "hello.tth";
 
@@ -777,13 +771,13 @@ const tether::test::CheckCase kCheckCases[] = {
 
 }
 
-// CEP:WHAT: runs every conformance case of both tables in order and prints one pass line plus the total.
-// CEP:WHY: the evidence contract is the printed pass count in deterministic table order; the second table (conformance_rows2.cpp) extends the suite without leaving the print contract.
+// CEP:WHAT: runs every conformance case of all three tables in order and prints one pass line plus the total.
+// CEP:WHY: the evidence contract is the printed pass count in deterministic table order; the second and third tables (conformance_rows2.cpp, conformance_rows3.cpp) extend the suite without leaving the print contract.
 // CEP:STATUS: complete
 // CEP:FAILURE: a failed assertion inside a case aborts the program before the summary line prints.
-// CEP:ASSUMES: kCheckCases and kCheckCases2 list every case function of this program exactly once.
+// CEP:ASSUMES: kCheckCases, kCheckCases2, and kCheckCases3 list every case function of this program exactly once.
 // CEP:COST: one printf per case.
-// CEP:EVIDENCE: the "passed 26 conformance cases" summary line of this binary.
+// CEP:EVIDENCE: the "passed 32 conformance cases" summary line of this binary.
 // CEP:ID: TEST-408
 auto main() -> int {
     for (const tether::test::CheckCase& entry : kCheckCases) {
@@ -794,7 +788,12 @@ auto main() -> int {
         kCheckCases2[index].run();
         std::printf("pass %s\n", kCheckCases2[index].name);
     }
+    for (std::size_t index = 0U; index < kCheckCases3Count; index += 1U) {
+        kCheckCases3[index].run();
+        std::printf("pass %s\n", kCheckCases3[index].name);
+    }
     std::printf("passed %zu conformance cases\n",
-                sizeof(kCheckCases) / sizeof(kCheckCases[0]) + kCheckCases2Count);
+                sizeof(kCheckCases) / sizeof(kCheckCases[0]) + kCheckCases2Count
+                    + kCheckCases3Count);
     return 0;
 }

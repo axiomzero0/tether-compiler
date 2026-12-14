@@ -3,6 +3,8 @@
 proves TTH-002 section 3.3 file identity: a parser constructed with a file id stamps that id into header and item positions.
 
 Source: `tests/unit/parser/parser_module_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

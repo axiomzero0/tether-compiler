@@ -1,12 +1,14 @@
 # TEST-441
 
-Assert-based TIR unit cases for the enum construction and plain-loop family: the payload-less variant value materializes as a discriminant constant of the enum's nominal type, and a plain loop with break carries a terminated header plus a merge that break edges (not an unreachable trap) enter.
+Assert-based TIR unit cases for the construction family: the payload-less variant value materializes as a discriminant constant of the enum's nominal type, a plain loop with break carries a terminated header plus a merge that break edges (not an unreachable trap) enter, and a struct literal lowers to one alloca plus one offset store per field.
 
 Source: `tests/unit/ir/tir_cases_enum.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 
-Assert-based TIR unit cases for the enum construction and plain-loop family: the payload-less variant value materializes as a discriminant constant of the enum's nominal type, and a plain loop with break carries a terminated header plus a merge that break edges (not an unreachable trap) enter.
+Assert-based TIR unit cases for the construction family: the payload-less variant value materializes as a discriminant constant of the enum's nominal type, a plain loop with break carries a terminated header plus a merge that break edges (not an unreachable trap) enter, and a struct literal lowers to one alloca plus one offset store per field.
 
 Variant construction and the plain-loop header are the two source constructs whose mis-lowering silently produces invalid modules (a missing header terminator fails LLVM verification; a missing variant constant emits a name error after sema already accepted the qualified name), so both shapes are pinned by named cases before emission sees them.
 

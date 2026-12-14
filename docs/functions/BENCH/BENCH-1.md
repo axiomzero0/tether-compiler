@@ -3,6 +3,8 @@
 lexes the corpus once over the shared arena with a fresh interner and counting sink.
 
 Source: `benches/hot/lexer_bench.cpp`. Domain: `BENCH`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

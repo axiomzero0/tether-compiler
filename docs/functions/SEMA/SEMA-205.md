@@ -3,6 +3,8 @@
 Deduplicates a composite type against the canonical pool and interns it with an owned argument list.
 
 Source: `cold/sema/typecheck_types.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

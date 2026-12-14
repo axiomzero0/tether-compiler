@@ -3,6 +3,8 @@
 proves PAR-005: assignment is right-associative, prefix operators nest right, and comparison chaining is a named rejection.
 
 Source: `tests/unit/parser/parser_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

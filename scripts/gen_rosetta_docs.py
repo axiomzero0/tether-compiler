@@ -40,6 +40,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 SOURCES = ("cold", "hot", "include", "tools", "tests", "benches", "config", "scripts")
+HAND_DIR = REPO / "docs" / "functions" / "hand"
 FIELDS = ("WHAT", "WHY", "STATUS", "FAILURE", "ASSUMES", "COST", "EVIDENCE", "CLASS", "FILE")
 # Same shape as the lint's CEP-LINT-DOC-ID id_pattern:
 # ^CEP:ID:\s*[A-Z][A-Z0-9]*-[a-z0-9-]+$
@@ -178,11 +179,29 @@ def checklist(fields: dict[str, str], fid: str) -> str:
 def page(fid: str, fields: dict[str, str]) -> str:
     what = fields.get("WHAT", "Undocumented function.")
     domain = fid.split("-")[0]
+    # Hand-curated keystone pages (docs/functions/hand/<ID>.md) are the
+    # 68.3 "extreme depth" mechanism: 68.3.2's own extermination examples
+    # make per-function silicon depth a hand-authoring duty no generator
+    # can discharge, so hand pages override the template verbatim and the
+    # template states honestly on every other page that it is
+    # contract-derived, not hand-authored.
+    hand = HAND_DIR / f"{fid}.md"
+    if hand.is_file():
+        text = hand.read_text(encoding="utf-8")
+        for required in ("## Tier 1: Beginner", "## Tier 2: Silicon Reality",
+                         "## Silent Failure Checklist"):
+            if required not in text:
+                print(f"error: hand page {fid} lacks heading {required!r}",
+                      file=sys.stderr)
+                raise SystemExit(1)
+        return text
     return f"""# {fid}
 
 {what}
 
 Source: `{fields.get('file', 'repository')}`. Domain: `{domain}`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 {tier1(fields, fid)}
 
@@ -201,12 +220,14 @@ def main() -> int:
         return 1
     functions_dir = REPO / "docs" / "functions"
     # B1: domain subdirectories. Wipe stale flat pages first so the old
+    # layout cannot survive as unregistered leftovers; hand/ is the
+    # hand-authored keystone overlay (68.3.2), so it survives the wipe.
     # layout cannot survive as unregistered leftovers.
     if functions_dir.exists():
         for stale in functions_dir.iterdir():
             if stale.is_file() and stale.suffix == ".md":
                 stale.unlink()
-            elif stale.is_dir():
+            elif stale.is_dir() and stale.name != "hand":
                 import shutil
                 shutil.rmtree(stale)
     functions_dir.mkdir(parents=True, exist_ok=True)

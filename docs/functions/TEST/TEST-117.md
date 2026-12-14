@@ -3,6 +3,8 @@
 proves trait declarations with supertraits and prototype methods plus inherent and trait impls with generics and where clauses.
 
 Source: `tests/unit/parser/parser_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

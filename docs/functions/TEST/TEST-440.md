@@ -3,6 +3,8 @@
 A plain loop whose body breaks lowers to a header carrying an unconditional branch terminator and a merge entered by the break edge instead of an unreachable trap.
 
 Source: `tests/unit/ir/tir_cases_enum.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

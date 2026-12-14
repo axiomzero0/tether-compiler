@@ -3,6 +3,8 @@
 proves nesting well under the depth bound parses cleanly and nesting past the bound reports parse_depth_exceeded while the parse still finishes with a module.
 
 Source: `tests/unit/parser/parser_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

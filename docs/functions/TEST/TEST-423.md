@@ -3,6 +3,8 @@
 proves the --stop-after=lex stage boundary: a clean program stops at the lex summary without producing a codegen artifact and a lex-only error names exactly its lex diagnostic with no parse noise.
 
 Source: `tests/conformance/conformance_main.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

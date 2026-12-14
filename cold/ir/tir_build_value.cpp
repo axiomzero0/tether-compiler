@@ -262,6 +262,58 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     return result;
 }
 
+// CEP:WHAT: Lowers a struct literal into a fresh cell with one store per named field at its laid-out byte offset.
+// CEP:WHY: Construction is the aggregate counterpart of field access: the layout table's field offsets are the single source of placement truth, so a literal is one alloca plus one offset store per field, and the produced cell slots directly into the binding protocol a field access or a store already consumes (TTH-003 aggregates).
+// CEP:STATUS: complete
+// CEP:FAILURE: unknown structs, unknown or duplicate fields, missing field values, and uncovered fields emit lower_unsupported_construct; sema rejected all of those first, so these are internal consistency gates.
+// CEP:ASSUMES: the parser copied the struct's name id onto the literal node and each initializer value carries its field name in Expr::name_id; the layout table was populated in declaration order; sema verified every declared field is covered exactly once.
+// CEP:COST: one alloca plus O(fields) stores; field resolution is O(fields) per initializer.
+// CEP:EVIDENCE: the struct-literal construction unit case and the struct_literal_compiles conformance row.
+// CEP:ID: TIR-176
+[[nodiscard]] auto TirBuilder::FunctionState::lower_struct_literal(const ast::Expr& expr) noexcept
+    -> ExprResult {
+    const StructEntry* entry = find_struct(structs, expr.name_id);
+    if (entry == nullptr) {
+        return lower_unsupported(expr);
+    }
+    TirType struct_type{};
+    struct_type.kind = sema::TypeKind::struct_;
+    struct_type.name_id = expr.name_id;
+    const TirValue cell = emit_alloca(struct_type, 0U);
+    std::vector<bool> stored(entry->field_name_ids.size(), false);
+    for (std::uint32_t index = 0U; index < expr.arg_count; index += 1U) {
+        const ast::Expr* initializer = expr.args != nullptr ? expr.args[index] : nullptr;
+        if (initializer == nullptr) {
+            return lower_unsupported(expr);
+        }
+        std::uint32_t field_index = 0U;
+        const std::int64_t offset =
+            struct_field_offset(structs, expr.name_id, initializer->name_id, &field_index);
+        if (offset < 0 || stored[static_cast<std::size_t>(field_index)]) {
+            // Unknown or duplicate fields: unreachable in checked programs
+            // (sema rejects both); kept as internal consistency gates.
+            return lower_unsupported(expr);
+        }
+        stored[static_cast<std::size_t>(field_index)] = true;
+        const ExprResult value = lower_expr_at(*initializer, TirType{});
+        if (value.is_void || value.value.id == 0U) {
+            return lower_unsupported(expr);
+        }
+        emit_store(cell, value.value, static_cast<std::uint64_t>(offset), 0U);
+    }
+    for (const bool field_stored : stored) {
+        if (!field_stored) {
+            // Uncovered field: sema's completeness check rejects this first.
+            return lower_unsupported(expr);
+        }
+    }
+    ExprResult result{};
+    result.type = struct_type;
+    result.value = cell;
+    result.is_void = false;
+    return result;
+}
+
 // ---------------------------------------------------------------------------
 // Calls, intrinsics, method calls, casts.
 // ---------------------------------------------------------------------------
@@ -498,6 +550,18 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
         return error;
     }
     for (std::uint32_t index = 0; index < expr.arg_count; ++index) {
+        // Aggregate-by-value parameters gate at lowering: the 0.1 call
+        // protocol passes scalars and pointers on the value stack, and a
+        // struct-typed argument would hand the callee a cell pointer under a
+        // struct value type — an invalid load the LLVM verifier rejects
+        // downstream. Field access on locals, literals in bindings, and
+        // mutations are the supported 0.1 aggregate surface.
+        if (callee_param_types[index].kind == sema::TypeKind::struct_) {
+            fail(core::DiagId::lower_unsupported_construct, expr.range);
+            ExprResult error{};
+            error.type.kind = sema::TypeKind::error;
+            return error;
+        }
         const ExprResult arg = lower_expr_at(*expr.args[index], callee_param_types[index]);
         new (args + index) TirValue{arg.value};
     }

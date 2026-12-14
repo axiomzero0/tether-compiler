@@ -3,6 +3,8 @@
 Parses one statement: let/const/static declarations (with `stack let` via parse_var_decl), assignment and expression statements, return, defer, break/continue with optional labels and values, assert/assume (contextual keywords), scope<'a> blocks, unsafe blocks, and the control-flow expressions.
 
 Source: `hot/parser/parser_stmt.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

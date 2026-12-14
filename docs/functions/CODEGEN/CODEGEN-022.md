@@ -3,6 +3,8 @@
 Declares one TIR function's LLVM header (parameter types, return type, linkage, mangled symbol) and stores it in the function table.
 
 Source: `cold/codegen/llvm_emit_module.cpp`. Domain: `CODEGEN`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

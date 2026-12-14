@@ -3,6 +3,8 @@
 proves the Profile C accept path: a verdicts file carrying every obligation proven and the assumption authorized lets the run exit zero through the full pipeline.
 
 Source: `tests/conformance/conformance_main.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 proves the Profile B artifact contract (TTH-006 section 4.2): a contracted program compiles and the obligations directory holds manifest.json with the obligation of record plus the bounded query file.
 
 Source: `tests/conformance/conformance_main.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

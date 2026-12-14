@@ -3,6 +3,8 @@
 A generic function whose body calls another generic function specializes transitively: the outer instance's body lowers under its bindings and the inner call mints its own instance in the same module.
 
 Source: `tests/unit/ir/tir_cases_generic.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

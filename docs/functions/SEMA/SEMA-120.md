@@ -3,6 +3,8 @@
 Maps a builtin primitive type name id to its TypeKind.
 
 Source: `include/tether/sema/names.hpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

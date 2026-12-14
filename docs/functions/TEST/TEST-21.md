@@ -3,6 +3,8 @@
 A for loop containing continue lowers the continue jump into the latch block that holds the counter increment, so the increment runs on BOTH the continue and natural paths, and the header block holds the bound test.
 
 Source: `tests/unit/ir/tir_cases_loop.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 Every block of every lowered function ends in branch, cond_branch, ret, or unreachable, including panic epilogues and match chain tails.
 
 Source: `tests/unit/ir/tir_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

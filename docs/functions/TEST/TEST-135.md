@@ -3,6 +3,8 @@
 proves dependency-ordered registration: the first listed file may use a pub struct of a later file when it imports the module, and the same reference without the import reports name_not_imported.
 
 Source: `tests/unit/sema/multifile_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

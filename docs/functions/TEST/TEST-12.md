@@ -3,6 +3,8 @@
 A payload-less enum variant match lowers to cmp_eq comparisons against the declared discriminants of the named variants.
 
 Source: `tests/unit/ir/tir_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

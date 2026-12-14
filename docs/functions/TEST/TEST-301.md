@@ -3,6 +3,8 @@
 proves byte-identical emission determinism for repeated runs at O0 and at O2.
 
 Source: `tests/unit/codegen/codegen_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

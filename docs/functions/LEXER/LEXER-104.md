@@ -3,6 +3,8 @@
 scans an ASCII identifier, maps it to a keyword, a reserved keyword, the underscore, or an interned identifier, and stops with lex_unicode_identifier at the first non-ASCII byte (LEX-001, LEX-002).
 
 Source: `hot/lexer/lexer.cpp`. Domain: `LEXER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

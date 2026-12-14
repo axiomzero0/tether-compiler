@@ -49,19 +49,66 @@ if [ "$mode" = tarball ]; then
     printf 'downloading %s\n' "$k_tar_url"
     curl -fsSL "$k_tar_url" -o "$tmp/llvm.tar.xz"
     printf 'unpacking under %s\n' "$dest"
-    tar -xf "$tmp/llvm.tar.xz" -C "$dest" --strip-components=1 \
+    # The release tarball names its libs libLLVM<Module>.a (no version infix),
+    # so the component globs match per-module names; --wildcards keeps the
+    # member list one flag long. bin tools beyond llvm-config, clang, and
+    # clang++ are NOT extracted (the release ships hundreds): LLVMExports.cmake
+    # imports them as targets, and the placeholder passes below satisfy those
+    # imports with zero-byte files so CMake's existence checks pass without
+    # paying for the full tool set.
+    # All LLVM components ship as libLLVM<Component>.a in the release
+    # tarball (there is no bare libLTO.a / libRemarks.a member), so one
+    # libLLVM* glob covers every component the link line pulls; an
+    # unmatched glob aborts tar before the placeholder passes run.
+    tar -xf "$tmp/llvm.tar.xz" -C "$dest" --strip-components=1 --wildcards \
         "LLVM-${k_tar_version}-Linux-X64/include" \
         "LLVM-${k_tar_version}-Linux-X64/lib/cmake" \
-        "LLVM-${k_tar_version}-Linux-X64/lib/libLLVM" \
-        "LLVM-${k_tar_version}-Linux-X64/lib/libLTO" \
-        "LLVM-${k_tar_version}-Linux-X64/lib/libPolly" \
-        "LLVM-${k_tar_version}-Linux-X64/lib/libRemarks" \
+        "LLVM-${k_tar_version}-Linux-X64/lib/libLLVM*" \
         "LLVM-${k_tar_version}-Linux-X64/bin/llvm-config" \
         "LLVM-${k_tar_version}-Linux-X64/bin/clang" \
-        "LLVM-${k_tar_version}-Linux-X64/bin/clang++" \
-        "LLVM-${k_tar_version}-Linux-X64/bin/llvm-tblgen"
+        "LLVM-${k_tar_version}-Linux-X64/bin/clang++"
+
+    # Placeholder pass 1: every IMPORTED executable LLVMExports.cmake declares
+    # must exist on disk (CMake verifies each _cmake_import_check_files entry);
+    # zero-byte placeholders satisfy the check because a configure-only
+    # workflow never executes them.
+    python3 - "$dest" <<'PYEOF'
+import re, sys, pathlib
+dest = pathlib.Path(sys.argv[1])
+created = 0
+for export in sorted((dest / "lib/cmake/llvm").glob("LLVMExports*.cmake")):
+    for name in re.findall(r'add_executable\(([A-Za-z0-9_.-]+)\s+IMPORTED\)',
+                           export.read_text()):
+        tool = dest / "bin" / name
+        if not tool.exists():
+            tool.parent.mkdir(parents=True, exist_ok=True)
+            tool.write_bytes(b"")
+            created += 1
+print(f"placeholder tools: {created}")
+PYEOF
+
+    # Placeholder pass 2: every _cmake_import_check_files_for_* library entry
+    # (the Polly components are absent from the extracted lib set); zero-byte
+    # placeholders satisfy the existence check, and the link line only pulls
+    # the components the project actually uses (all present as real .a).
+    python3 - "$dest" <<'PYEOF'
+import re, sys, pathlib
+dest = pathlib.Path(sys.argv[1])
+created = 0
+for export in sorted((dest / "lib/cmake/llvm").glob("LLVMExports*.cmake")):
+    for m in re.finditer(
+            r'list\(APPEND _cmake_import_check_files_for_[A-Za-z0-9_-]+\s+"\$\{_IMPORT_PREFIX\}([^"]+)"\s*\)',
+            export.read_text()):
+        p = dest / m.group(1).lstrip("/")
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"")
+            created += 1
+print(f"placeholder libs: {created}")
+PYEOF
+
     printf 'configure with:\n'
-    printf '  cmake -B build -G Ninja -DCMAKE_PREFIX_PATH=%s\n' "$dest"
+    printf '  cmake -S . -B build -G "Unix Makefiles" -DCMAKE_PREFIX_PATH=%s -DCMAKE_BUILD_TYPE=Release\n' "$dest"
     exit 0
 fi
 

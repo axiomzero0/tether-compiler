@@ -271,6 +271,7 @@ auto check_operator_effect_restriction(TypeCheckState& state, const ast::ImplDec
 // Patterns and match (defined in typecheck.cpp and typecheck_expr.cpp).
 auto check_match_expression(TypeCheckState& state, const ast::Expr& match_expr, const Type* expected) noexcept -> Type*;
 auto check_pattern_shape(TypeCheckState& state, const ast::Pattern& pattern, Type* scrutinee) noexcept -> void;
+auto destructure_pattern(TypeCheckState& state, const ast::Pattern& pattern, Type* scrutinee) noexcept -> void;
 
 // Declaration registration (defined in typecheck_types.cpp).
 auto register_function_declaration(TypeCheckState& state, const ast::FnDecl& decl, bool register_global_name) noexcept -> void;

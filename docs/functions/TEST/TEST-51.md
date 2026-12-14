@@ -3,6 +3,8 @@
 move takes a place and drop discharges the moved value explicitly, while moving a literal is rejected.
 
 Source: `tests/unit/sema/typecheck_reserved_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

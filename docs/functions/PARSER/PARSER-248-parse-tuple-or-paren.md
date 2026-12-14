@@ -3,6 +3,8 @@
 Parses `()`, `(expr)`, or `(a, b, ...)` into a unit literal, the inner expression, or a tuple.
 
 Source: `hot/parser/parser_stmt.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 Parses struct-pattern fields (`name`, `mut name`, or `name : pattern`) into parallel pattern and name arrays.
 
 Source: `hot/parser/parser_pattern_fields.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

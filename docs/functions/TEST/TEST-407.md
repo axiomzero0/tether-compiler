@@ -3,6 +3,8 @@
 proves the honest generation contract: a violated contract (ensures result >= 1_u32 over a body returning 0_u32) still exits zero under Profile B because generation is not discharge, and the manifest records the obligation the harness will classify SAT.
 
 Source: `tests/conformance/conformance_main.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 reserves the entry array and the power-of-two bucket array for at most max_entries interned texts from the arena and zeroes the buckets.
 
 Source: `hot/lexer/interner.cpp`. Domain: `LEXER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

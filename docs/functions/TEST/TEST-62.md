@@ -3,6 +3,8 @@
 proves the artifact round trip: write_manifest lands manifest.json and the query file, and the verdict file round-trips through load_verdicts and load_authorized_assumptions before the gate passes.
 
 Source: `tests/unit/verify/verify_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

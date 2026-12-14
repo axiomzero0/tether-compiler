@@ -3,6 +3,8 @@
 Emits one diagnostic through the state sink and increments the error counter for errors.
 
 Source: `cold/sema/typecheck_types.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

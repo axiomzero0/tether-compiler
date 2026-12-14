@@ -3,6 +3,8 @@
 appends one line shape with pool entries selected by the line index.
 
 Source: `benches/hot/lexer_bench.cpp`. Domain: `BENCH`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

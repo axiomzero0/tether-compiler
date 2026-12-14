@@ -3,6 +3,8 @@
 Parses the CLI arguments and maps the driver result to the process exit status.
 
 Source: `cold/driver/main.cpp`. Domain: `DRIVER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 proves generation on the reference fixture: one required encoded ensures obligation plus one requires assumption.
 
 Source: `tests/unit/verify/verify_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

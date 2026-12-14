@@ -69,6 +69,10 @@ auto collect_capture_idents(const ast::Expr& expr, std::vector<std::uint32_t>& c
     }
 }
 
+} // namespace (check_pattern_shape onward are header-declared; the anonymous
+  // helpers end here so the header's external declarations and the
+  // definitions share one linkage and unqualified lookup stays unambiguous)
+
 // CEP:WHAT: Registers the bindings of one pattern against a determined scrutinee type.
 // CEP:WHY: Pattern bindings take their type from the scrutinee structure; annotations must accept it.
 // CEP:STATUS: complete
@@ -167,6 +171,7 @@ auto destructure_pattern(TypeCheckState& state, const ast::Pattern& pattern, Typ
 // CEP:ASSUMES: variant lists come from the scrutinee's enum record.
 // CEP:COST: O(pattern size).
 // CEP:EVIDENCE: exhaustiveness tests.
+// CEP:ID: SEMA-403
 auto mark_covered(TypeCheckState& state, const ast::Pattern& pattern, Type* scrutinee,
                   std::vector<bool>& covered, bool& irrefutable) noexcept -> void {
     if (scrutinee == nullptr) {
@@ -214,8 +219,6 @@ auto mark_covered(TypeCheckState& state, const ast::Pattern& pattern, Type* scru
     default:
         return;
     }
-}
-
 }
 
 // CEP:WHAT: Verifies one pattern against the scrutinee type without registering bindings.

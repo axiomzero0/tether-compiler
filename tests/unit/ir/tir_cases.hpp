@@ -107,5 +107,6 @@ auto case_generic_dedup_and_exclusion() -> void;
 auto case_generic_nested_specialization() -> void;
 auto case_enum_variant_construct_const() -> void;
 auto case_plain_loop_break_header() -> void;
+auto case_struct_literal_stores_fields() -> void;
 
 } // namespace tether::ir_test::tir

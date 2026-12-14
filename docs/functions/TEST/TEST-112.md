@@ -3,6 +3,8 @@
 proves top-level const and static forms, block-level const, and the assert/assume contextual statements with their wrapper flags.
 
 Source: `tests/unit/parser/parser_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

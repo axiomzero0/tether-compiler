@@ -3,6 +3,8 @@
 proves a file with four distinct malformations yields at least three diagnostics at strictly increasing positions and every item is still recovered.
 
 Source: `tests/unit/parser/parser_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

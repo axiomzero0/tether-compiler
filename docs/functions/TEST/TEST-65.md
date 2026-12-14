@@ -3,6 +3,8 @@
 proves the gate's authorization arm: a proven obligation with an unauthorized assumption fails with verify_unauthorized_assumption.
 
 Source: `tests/unit/verify/verify_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

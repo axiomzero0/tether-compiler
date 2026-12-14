@@ -3,6 +3,8 @@
 Calling an io-effect callee from an effects-free caller is rejected, and declaring io on the caller accepts it.
 
 Source: `tests/unit/sema/typecheck_reserved_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

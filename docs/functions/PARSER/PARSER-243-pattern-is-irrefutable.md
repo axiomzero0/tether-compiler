@@ -3,6 +3,8 @@
 Reports whether a pattern admits at least one value of its type (irrefutability for let bindings).
 
 Source: `hot/parser/parser_pattern_fields.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

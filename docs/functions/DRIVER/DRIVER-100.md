@@ -3,6 +3,8 @@
 Runs the full pipeline over the program's compilation units with one shared arena, one shared interner, and one diagnostic sink.
 
 Source: `cold/driver/driver.cpp`. Domain: `DRIVER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

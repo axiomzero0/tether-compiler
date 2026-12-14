@@ -3,6 +3,8 @@
 Parses postfix chains: calls, index, field and method access, `::<T>` generic arguments (single colon pair), `?` propagation, and reserved `??`.
 
 Source: `hot/parser/parser_expr.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

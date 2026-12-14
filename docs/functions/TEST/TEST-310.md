@@ -3,6 +3,8 @@
 proves an empty output path with IR-text emission maps to ExitCode::io_error.
 
 Source: `tests/unit/codegen/codegen_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

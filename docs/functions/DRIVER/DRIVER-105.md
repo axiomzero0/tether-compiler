@@ -3,6 +3,8 @@
 Loads every input file into memory in input order; file ids are the resulting positions.
 
 Source: `cold/driver/driver.cpp`. Domain: `DRIVER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 Assert-based TIR unit cases for the counted-loop family: the counted-loop shape of a for over an integer range and the continue-latch contract that keeps the counter increment on both the continue and natural back edges.
 
 Source: `tests/unit/ir/tir_cases_loop.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

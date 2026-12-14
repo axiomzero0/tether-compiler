@@ -3,6 +3,8 @@
 runs every cross-file program row in table order and prints a pass line plus summary.
 
 Source: `tests/unit/sema/multifile_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

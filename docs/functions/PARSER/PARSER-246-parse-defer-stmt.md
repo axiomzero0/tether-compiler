@@ -3,6 +3,8 @@
 Parses `defer [captures] expression ;` into a DeferStmt with its capture arrays.
 
 Source: `hot/parser/parser_flow.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

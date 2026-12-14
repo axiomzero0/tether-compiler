@@ -502,7 +502,10 @@ auto check_closure(TypeCheckState& state, const ast::Expr& expr) noexcept -> Typ
             emit_diag(state, core::DiagId::type_no_inference, expr.range);
             parameter = state.error_type;
         }
-        check_pattern_shape(state, *expr.bind_pattern, parameter);
+        // destructure_pattern (not check_pattern_shape): the parameter must be
+        // registered as a binding in the pushed scope, or the closure body
+        // resolves its own parameter as name_undefined.
+        destructure_pattern(state, *expr.bind_pattern, parameter);
     }
     Type* result = state.unit_type;
     if (expr.body != nullptr) {

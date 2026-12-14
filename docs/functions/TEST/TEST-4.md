@@ -3,6 +3,8 @@
 Division lowers to checked_div whose aux flag is the divisor-zero trap, branching into the panic block with reason 2.
 
 Source: `tests/unit/ir/tir_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

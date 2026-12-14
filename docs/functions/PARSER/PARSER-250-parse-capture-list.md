@@ -3,6 +3,8 @@
 Parses the bracket capture list `[name, move name, ref name, mut name]` used by defer and the move-all closure form.
 
 Source: `hot/parser/parser_closure.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

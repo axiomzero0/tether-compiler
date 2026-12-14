@@ -3,6 +3,8 @@
 proves the header rows: an unknown import, a duplicate import, and duplicate module paths across files are named rejections.
 
 Source: `tests/unit/sema/multifile_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

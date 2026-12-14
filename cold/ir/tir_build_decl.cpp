@@ -123,6 +123,13 @@ auto decode_repr_attribute(const ast::Attribute& attribute, NameTextResolver res
     function->is_extern = decl->is_extern;
     function->is_exported = !decl->is_extern;
     function->return_type = resolve_type(decl->return_type);
+    // Aggregate-by-value returns gate with the call-side gate: the 0.1 value
+    // stack passes scalars and pointers, so a struct-typed return would emit
+    // an invalid define (a load from a non-pointer) downstream.
+    if (function->return_type.kind == sema::TypeKind::struct_) {
+        fail(core::DiagId::lower_unsupported_construct, decl->range);
+        return nullptr;
+    }
     function->is_instance = entry.is_instance;
     if (entry.is_instance && !entry.instance_args.empty()) {
         function->instance_arg_count = static_cast<std::uint32_t>(entry.instance_args.size());
@@ -162,6 +169,14 @@ auto decode_repr_attribute(const ast::Attribute& attribute, NameTextResolver res
             ? (method_target != nullptr ? tir_type_from_sema(*method_target)
                                         : resolve_type(param->type))
             : resolve_type(param->type);
+        // Aggregate-by-value parameters gate with the call-side gate: the 0.1
+        // signature protocol passes scalars and pointers, so a struct-typed
+        // parameter would bind the incoming cell pointer under a struct value
+        // type and every field access would load from a non-pointer.
+        if (type.kind == sema::TypeKind::struct_) {
+            fail(core::DiagId::lower_unsupported_construct, param->range);
+            return nullptr;
+        }
         tir_param->name_id = param->name_id;
         tir_param->value = fresh_value(type);
         function->params[index] = tir_param;
@@ -533,7 +548,13 @@ auto TirBuilder::build(const sema::CheckedProgram& program) noexcept -> bool {
         }
         TirFunction* built = st.assemble_function(entry, method_target, effects_fallback);
         if (built == nullptr || st.arena_failed) {
-            emit(core::DiagId::driver_capacity_exceeded);
+            // The aggregate gates inside assemble_function already emitted
+            // lower_unsupported_construct with its exact source range; the
+            // capacity diagnostic is reserved for the no-diagnostic path
+            // (allocation failure), so the gate's honest id survives.
+            if (st.sink != nullptr && st.sink->error_count() == 0U) {
+                emit(core::DiagId::driver_capacity_exceeded);
+            }
             return false;
         }
         if (module_.functions == nullptr) {

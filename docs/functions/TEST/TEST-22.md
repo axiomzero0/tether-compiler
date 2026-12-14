@@ -3,6 +3,8 @@
 A generic call site specializes: the module carries exactly the caller and one id<u32> instance, the instance is marked is_instance with u32 param and return types, and the caller's call_direct binds to the instance's minted module slot.
 
 Source: `tests/unit/ir/tir_cases_generic.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

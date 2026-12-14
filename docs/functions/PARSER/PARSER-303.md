@@ -3,6 +3,8 @@
 Returns the current token, fetching the next lexer token when no split or peek is pending.
 
 Source: `hot/parser/parser.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 Resolves a qualified enum-variant value name (Enum::Variant, interned by the parser as one joined id) to the enum's type.
 
 Source: `cold/sema/typecheck_call.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

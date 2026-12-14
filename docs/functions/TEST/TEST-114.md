@@ -3,6 +3,8 @@
 proves digit separators, the three base prefixes, the closed escape set, nested block comments, the exact source position of the following literal, and the unsuffixed-string rejection.
 
 Source: `tests/unit/parser/parser_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

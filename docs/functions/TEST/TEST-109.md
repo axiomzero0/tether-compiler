@@ -3,6 +3,8 @@
 proves reserved constructs are rejected by name: var statements, compound assignment, the ?? operator, wildcard imports, and the macro/typeof reserved words.
 
 Source: `tests/unit/parser/parser_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

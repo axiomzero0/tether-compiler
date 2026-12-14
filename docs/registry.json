@@ -21,6 +21,18 @@
     "BENCH-103": {
       "file": "docs/functions/BENCH/BENCH-103.md"
     },
+    "BENCH-2": {
+      "file": "docs/functions/BENCH/BENCH-2.md"
+    },
+    "BENCH-3": {
+      "file": "docs/functions/BENCH/BENCH-3.md"
+    },
+    "BENCH-4": {
+      "file": "docs/functions/BENCH/BENCH-4.md"
+    },
+    "BENCH-5": {
+      "file": "docs/functions/BENCH/BENCH-5.md"
+    },
     "BORROW-050": {
       "file": "docs/functions/BORROW/BORROW-050.md"
     },
@@ -657,6 +669,9 @@
     "SEMA-402": {
       "file": "docs/functions/SEMA/SEMA-402.md"
     },
+    "SEMA-403": {
+      "file": "docs/functions/SEMA/SEMA-403.md"
+    },
     "TEST-001": {
       "file": "docs/functions/TEST/TEST-001.md"
     },
@@ -1095,8 +1110,38 @@
     "TEST-451": {
       "file": "docs/functions/TEST/TEST-451.md"
     },
+    "TEST-452": {
+      "file": "docs/functions/TEST/TEST-452.md"
+    },
+    "TEST-453": {
+      "file": "docs/functions/TEST/TEST-453.md"
+    },
+    "TEST-454": {
+      "file": "docs/functions/TEST/TEST-454.md"
+    },
+    "TEST-455": {
+      "file": "docs/functions/TEST/TEST-455.md"
+    },
+    "TEST-456": {
+      "file": "docs/functions/TEST/TEST-456.md"
+    },
+    "TEST-457": {
+      "file": "docs/functions/TEST/TEST-457.md"
+    },
+    "TEST-458": {
+      "file": "docs/functions/TEST/TEST-458.md"
+    },
+    "TEST-459": {
+      "file": "docs/functions/TEST/TEST-459.md"
+    },
     "TEST-46": {
       "file": "docs/functions/TEST/TEST-46.md"
+    },
+    "TEST-460": {
+      "file": "docs/functions/TEST/TEST-460.md"
+    },
+    "TEST-461": {
+      "file": "docs/functions/TEST/TEST-461.md"
     },
     "TEST-47": {
       "file": "docs/functions/TEST/TEST-47.md"
@@ -1382,6 +1427,9 @@
     },
     "TIR-175": {
       "file": "docs/functions/TIR/TIR-175.md"
+    },
+    "TIR-176": {
+      "file": "docs/functions/TIR/TIR-176.md"
     },
     "TIR-2": {
       "file": "docs/functions/TIR/TIR-2.md"

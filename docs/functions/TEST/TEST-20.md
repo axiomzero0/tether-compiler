@@ -3,6 +3,8 @@
 A for loop over an integer range lowers to a counted loop: a counter cell, a cmp_lt header test against the upper bound, a pattern binding of the current index, and a wrapping counter increment on the back edge.
 
 Source: `tests/unit/ir/tir_cases_loop.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

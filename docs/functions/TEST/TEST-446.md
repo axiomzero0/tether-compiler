@@ -3,6 +3,8 @@
 proves the bare-integer counted loop compiles end to end: for i in 5_u32 iterates 0..5 with a counter cell and the standard header test.
 
 Source: `tests/conformance/conformance_rows2.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

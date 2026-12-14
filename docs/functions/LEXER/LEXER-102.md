@@ -3,6 +3,8 @@
 measures one UTF-8 sequence at an offset, rejecting overlong leads, stray continuation bytes, truncated sequences, and surrogate encodings, and writes the decoded scalar value.
 
 Source: `hot/lexer/interner.cpp`. Domain: `LEXER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

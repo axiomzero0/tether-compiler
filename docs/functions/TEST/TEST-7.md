@@ -3,6 +3,8 @@
 An if/else value join allocates one flagged result cell hoisted into the entry block, stores once per edge with the join-store flag, and the merge block opens with a single load of the cell.
 
 Source: `tests/unit/ir/tir_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

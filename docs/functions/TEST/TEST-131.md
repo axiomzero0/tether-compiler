@@ -3,6 +3,8 @@
 proves a pub declaration referenced without importing its module reports name_not_imported, and a non-pub target reports name_visibility even when imported.
 
 Source: `tests/unit/sema/multifile_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

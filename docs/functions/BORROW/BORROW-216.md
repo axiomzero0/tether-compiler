@@ -3,6 +3,8 @@
 Runs the ownership walk over every function of the checked program.
 
 Source: `cold/sema/borrow_walk.cpp`. Domain: `BORROW`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

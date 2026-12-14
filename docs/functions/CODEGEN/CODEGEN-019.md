@@ -3,6 +3,8 @@
 Lowers one TIR type onto its LLVM value type: scalars by width, references onto ptr, aggregates onto declared layouts or byte arrays.
 
 Source: `cold/codegen/llvm_emit_module.cpp`. Domain: `CODEGEN`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

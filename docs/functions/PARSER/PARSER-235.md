@@ -1,14 +1,16 @@
 # PARSER-235
 
-Parses a struct literal `Path { field: expr, ... }` after its path was consumed.
+Parses a struct literal `Path { field: expr, ... }` after its path was consumed, carrying the struct's name id on the literal node.
 
 Source: `hot/parser/parser_primary.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 
-Parses a struct literal `Path { field: expr, ... }` after its path was consumed.
+Parses a struct literal `Path { field: expr, ... }` after its path was consumed, carrying the struct's name id on the literal node.
 
-The deterministic statement-position rule: brace-literals attach to a preceding path in expression contexts (initializers, arguments, tails); match scrutinees and for iterables pass allow_struct_literal=false so `{` always starts the body — `if`/`while` conditions are parenthesized by the EBNF and therefore never ambiguous.
+The deterministic statement-position rule: brace-literals attach to a preceding path in expression contexts (initializers, arguments, tails); match scrutinees and for iterables pass allow_struct_literal=false so `{` always starts the body — `if`/`while` conditions are parenthesized by the EBNF and therefore never ambiguous. The literal's name_id mirrors the consumed path's identifier so sema resolves the nominal without walking the callee node.
 
 **Inputs and outputs.** The contract comes from the source comment block of
 `hot/parser/parser_primary.cpp`. On failure it does the following,
@@ -26,7 +28,7 @@ reports the failure above; it never degrades quietly.
 
 **Failure paths.** a missing field name or brace emits parse_expected_token or parse_missing_block_brace; shorthand fields become identifier expressions.
 
-**Evidence.** struct-literal and disambiguation cases in tests/unit/parser/parser_test.cpp.
+**Evidence.** struct-literal and disambiguation cases in tests/unit/parser/parser_test.cpp; the struct-literal construction conformance row.
 
 **Microarchitectural notes.** This page records what the source contract
 declares. Cycle-level measurements (execution-port utilization, cache-line

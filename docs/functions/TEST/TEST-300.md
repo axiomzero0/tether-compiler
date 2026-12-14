@@ -3,6 +3,8 @@
 proves the hello program emits textual IR with the add signature, the checked-add intrinsic, the panic edge, and a typed return.
 
 Source: `tests/unit/codegen/codegen_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 Ordinary u32 addition lowers to checked_add with result and aux values, a conditional branch on the aux flag into the shared panic block (const reason, tether_panic extern call, unreachable), and the non-panic edge returning the exact sum.
 
 Source: `tests/unit/ir/tir_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 Validates a function parameter list for duplicates, reserved names, lifetimes, and sized positions.
 
 Source: `cold/sema/typecheck_decl.cpp`. Domain: `SEMA`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 proves the unit order rules: a second module declaration, a module or import after items, and the import wildcard are named rejections, and late import recovery never reaches the header arrays.
 
 Source: `tests/unit/parser/parser_module_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

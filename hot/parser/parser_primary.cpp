@@ -213,13 +213,13 @@ auto Parser::parse_literal_expr(Token token) noexcept -> Expr* {
 }
 
 // CEP:ID: PARSER-235
-// CEP:WHAT: Parses a struct literal `Path { field: expr, ... }` after its path was consumed.
-// CEP:WHY: The deterministic statement-position rule: brace-literals attach to a preceding path in expression contexts (initializers, arguments, tails); match scrutinees and for iterables pass allow_struct_literal=false so `{` always starts the body — `if`/`while` conditions are parenthesized by the EBNF and therefore never ambiguous.
+// CEP:WHAT: Parses a struct literal `Path { field: expr, ... }` after its path was consumed, carrying the struct's name id on the literal node.
+// CEP:WHY: The deterministic statement-position rule: brace-literals attach to a preceding path in expression contexts (initializers, arguments, tails); match scrutinees and for iterables pass allow_struct_literal=false so `{` always starts the body — `if`/`while` conditions are parenthesized by the EBNF and therefore never ambiguous. The literal's name_id mirrors the consumed path's identifier so sema resolves the nominal without walking the callee node.
 // CEP:STATUS: complete
 // CEP:FAILURE: a missing field name or brace emits parse_expected_token or parse_missing_block_brace; shorthand fields become identifier expressions.
 // CEP:ASSUMES: each initializer value carries its field name in Expr::name_id (parser-local encoding, documented gap).
 // CEP:COST: O(fields).
-// CEP:EVIDENCE: struct-literal and disambiguation cases in tests/unit/parser/parser_test.cpp.
+// CEP:EVIDENCE: struct-literal and disambiguation cases in tests/unit/parser/parser_test.cpp; the struct-literal construction conformance row.
 auto Parser::parse_struct_literal(Expr* path_expr) noexcept -> Expr* {
     const Token at = current_;
     Expr* literal = make_node<Expr>(NodeKind::expr_struct, at.range);
@@ -227,6 +227,11 @@ auto Parser::parse_struct_literal(Expr* path_expr) noexcept -> Expr* {
         return nullptr;
     }
     literal->callee = path_expr;
+    // The struct's name id rides the literal itself: sema's struct-literal
+    // check resolves the nominal through expr_struct.name_id, and the callee
+    // path node is kept only for diagnostics (P0-1: without this copy every
+    // source literal died with a bogus name_undefined).
+    literal->name_id = path_expr != nullptr ? path_expr->name_id : 0U;
     if (!expect(TokenKind::brace_l, DiagId::parse_missing_block_brace)) {
         return literal;
     }

@@ -3,6 +3,8 @@
 panic and abort demand the panic effect, and a declared caller propagates it to its own callers.
 
 Source: `tests/unit/sema/typecheck_reserved_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

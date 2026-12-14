@@ -3,6 +3,8 @@
 Builds a literal expression from one token and enforces the mandatory string/char suffix forms (`_str`, `_bytes`, `_cstr`, `_char); numeric suffixes arrive from the lexer's closed set.
 
 Source: `hot/parser/parser_primary.cpp`. Domain: `PARSER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

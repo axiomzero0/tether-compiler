@@ -3,6 +3,8 @@
 proves an inherent impl method call compiles end to end with the receiver as the first call argument.
 
 Source: `tests/conformance/conformance_main.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

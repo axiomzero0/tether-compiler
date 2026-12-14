@@ -3,6 +3,8 @@
 Reads the input files and runs the program pipeline with the caller-supplied diagnostic sink.
 
 Source: `cold/driver/driver.cpp`. Domain: `DRIVER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

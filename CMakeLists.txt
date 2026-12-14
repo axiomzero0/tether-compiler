@@ -184,7 +184,8 @@ set_target_properties(unit_tir_test PROPERTIES LINK_LIBRARIES "tether_lib;${TETH
 
 add_executable(tether_conformance_tests
     tests/conformance/conformance_main.cpp
-    tests/conformance/conformance_rows2.cpp)
+    tests/conformance/conformance_rows2.cpp
+    tests/conformance/conformance_rows3.cpp)
 target_compile_options(tether_conformance_tests PRIVATE -UNDEBUG)
 target_link_libraries(tether_conformance_tests PRIVATE tether_lib)
 # The conformance suite drives the full pipeline through Invocation::run_source,
@@ -201,3 +202,8 @@ add_test(NAME conformance COMMAND tether_conformance_tests)
 # ---------------------------------------------------------------------------
 add_executable(lexer_bench benches/hot/lexer_bench.cpp)
 target_link_libraries(lexer_bench PRIVATE tether_lib)
+
+# Law 4: the parser shares the lexer's hot-path measurement duty; the bench
+# reuses the identical corpus law so the two blocks are comparable.
+add_executable(parser_bench benches/hot/parser_bench.cpp)
+target_link_libraries(parser_bench PRIVATE tether_lib)

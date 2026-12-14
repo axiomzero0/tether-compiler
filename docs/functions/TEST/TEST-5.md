@@ -3,6 +3,8 @@
 Literal typing lands on the exact TIR types: true becomes a bool constant with value 1 and 1_u32 becomes a u32 constant (booleans never decode as i8).
 
 Source: `tests/unit/ir/tir_cases.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

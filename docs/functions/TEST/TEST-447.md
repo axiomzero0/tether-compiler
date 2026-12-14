@@ -3,6 +3,8 @@
 proves the inclusive counted loop compiles end to end: 0..=4 carries the header cmp_le and the latch cmp_eq exit at the end value.
 
 Source: `tests/conformance/conformance_rows2.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

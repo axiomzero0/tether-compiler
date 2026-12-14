@@ -3,6 +3,8 @@
 runs the warmup lex, times the measured lexes, and prints the deterministic summary block.
 
 Source: `benches/hot/lexer_bench.cpp`. Domain: `BENCH`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

@@ -3,6 +3,8 @@
 scans every token introduced by a single quote: char literals with escapes or one UTF-8 scalar, and lifetime quotes whose interned name follows the quote.
 
 Source: `hot/lexer/lexer_literal.cpp`. Domain: `LEXER`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

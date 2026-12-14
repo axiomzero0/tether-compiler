@@ -3,6 +3,8 @@
 proves object emission writes a file whose first four bytes are the ELF magic.
 
 Source: `tests/unit/codegen/codegen_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

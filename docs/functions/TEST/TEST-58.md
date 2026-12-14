@@ -3,6 +3,8 @@
 pins the bounded query encoding of the reference fixture against the documented CEP-SMT-01 shape.
 
 Source: `tests/unit/verify/verify_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

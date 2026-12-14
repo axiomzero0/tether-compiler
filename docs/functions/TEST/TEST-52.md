@@ -3,6 +3,8 @@
 Name-resolution hook mapping an engine or checker name id to text owned by the parser's interner.
 
 Source: `tests/unit/verify/verify_test.cpp`. Domain: `TEST`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 

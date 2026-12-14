@@ -3,6 +3,8 @@
 Loads the self-test manifest and runs every scenario against the live configuration.
 
 Source: `tools/cep_lint/src/main.cpp`. Domain: `LINT`.
+Curated: no — this page is derived mechanically from the source contract
+(the CEP block); it carries no hand-authored silicon analysis.
 
 ## Tier 1: Beginner
 
