@@ -476,6 +476,23 @@ struct ArithPlan {
         return lower_assign_into(binding->value, binding->type,
                                  static_cast<std::uint64_t>(offset), expr);
     }
+    if (expr.lhs->kind == ast::NodeKind::expr_unary &&
+        static_cast<ast::UnaryOp>(expr.lhs->unary_op) == ast::UnaryOp::deref
+        && expr.lhs->lhs != nullptr) {
+        // *p = v (and *p <op>= v): assignment through a dereference stores
+        // into the pointed-to place. The pointer value replaces the binding
+        // cell, the element type replaces the binding type, and the offset
+        // protocol stays zero — the same cell-store machinery, so compound
+        // assignment through a pointer keeps the checked panic path too.
+        const ExprResult pointer = lower_expr_at(*expr.lhs->lhs, TirType{});
+        if (pointer.value.id == 0U || pointer.type.element == nullptr) {
+            fail(core::DiagId::lower_unsupported_construct, expr.range);
+            ExprResult error{};
+            error.type.kind = sema::TypeKind::error;
+            return error;
+        }
+        return lower_assign_into(pointer.value, *pointer.type.element, 0U, expr);
+    }
     return lower_unsupported(expr);
 }
 

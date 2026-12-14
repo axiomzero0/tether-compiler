@@ -185,7 +185,8 @@ set_target_properties(unit_tir_test PROPERTIES LINK_LIBRARIES "tether_lib;${TETH
 add_executable(tether_conformance_tests
     tests/conformance/conformance_main.cpp
     tests/conformance/conformance_rows2.cpp
-    tests/conformance/conformance_rows3.cpp)
+    tests/conformance/conformance_rows3.cpp
+    tests/conformance/conformance_rows4.cpp)
 target_compile_options(tether_conformance_tests PRIVATE -UNDEBUG)
 target_link_libraries(tether_conformance_tests PRIVATE tether_lib)
 # The conformance suite drives the full pipeline through Invocation::run_source,

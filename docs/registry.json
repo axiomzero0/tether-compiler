@@ -672,6 +672,9 @@
     "SEMA-403": {
       "file": "docs/functions/SEMA/SEMA-403.md"
     },
+    "SEMA-404": {
+      "file": "docs/functions/SEMA/SEMA-404.md"
+    },
     "TEST-001": {
       "file": "docs/functions/TEST/TEST-001.md"
     },
@@ -1142,6 +1145,27 @@
     },
     "TEST-461": {
       "file": "docs/functions/TEST/TEST-461.md"
+    },
+    "TEST-462": {
+      "file": "docs/functions/TEST/TEST-462.md"
+    },
+    "TEST-463": {
+      "file": "docs/functions/TEST/TEST-463.md"
+    },
+    "TEST-464": {
+      "file": "docs/functions/TEST/TEST-464.md"
+    },
+    "TEST-466": {
+      "file": "docs/functions/TEST/TEST-466.md"
+    },
+    "TEST-467": {
+      "file": "docs/functions/TEST/TEST-467.md"
+    },
+    "TEST-468": {
+      "file": "docs/functions/TEST/TEST-468.md"
+    },
+    "TEST-469": {
+      "file": "docs/functions/TEST/TEST-469.md"
     },
     "TEST-47": {
       "file": "docs/functions/TEST/TEST-47.md"

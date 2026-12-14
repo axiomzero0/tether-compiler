@@ -27,3 +27,5 @@ extern const tether::test::CheckCase kCheckCases2[];
 extern const std::size_t kCheckCases2Count;
 extern const tether::test::CheckCase kCheckCases3[];
 extern const std::size_t kCheckCases3Count;
+extern const tether::test::CheckCase kCheckCases4[];
+extern const std::size_t kCheckCases4Count;

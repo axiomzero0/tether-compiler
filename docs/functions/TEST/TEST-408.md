@@ -28,7 +28,7 @@ reports the failure above; it never degrades quietly.
 
 **Failure paths.** a failed assertion inside a case aborts the program before the summary line prints.
 
-**Evidence.** the "passed 32 conformance cases" summary line of this binary.
+**Evidence.** the "passed 36 conformance cases" summary line of this binary.
 
 **Microarchitectural notes.** This page records what the source contract
 declares. Cycle-level measurements (execution-port utilization, cache-line

@@ -447,6 +447,11 @@ auto ModuleBuilder::declare_panic_and_externs() noexcept -> void {
 // CEP:EVIDENCE: codegen_test direct-call cases; the generic-call conformance row (forward instance reference).
 [[nodiscard]] auto ModuleBuilder::declare_function(const ir::TirFunction& function,
                                                    std::uint32_t index) noexcept -> bool {
+    if (function.is_extern) {
+        // declare_panic_and_externs() already created the extern's function;
+        // a second creation here would mint a duplicate LLVM renames <name>.1.
+        return true;
+    }
     llvm::SmallVector<llvm::Type*, k_param_types_inline> params;
     for (std::uint32_t param = 0; param < function.param_count; ++param) {
         const ir::TirParam* p = function.params[param];

@@ -420,8 +420,9 @@ auto check_defer_statement(TypeCheckState& state, const ast::DeferStmt& defer) n
     }
 }
 
-// CEP:WHAT: Checks a block: opens its statements in order, then evaluates the tail expression.
-// CEP:WHY: Block value semantics come from the final expression; without one the block is unit.
+// CEP:ID: SEMA-404
+// CEP:WHAT: Checks a block: opens its statements in order, then evaluates the tail expression; a block with no tail expression is unit unless its final statement is a return, in which case it is never.
+// CEP:WHY: Block value semantics come from the final expression, and a return-terminated block never falls through, so it must satisfy any expected return type (typing it unit made tail-position `unsafe { return x; }` fail unless dead code followed).
 // CEP:STATUS: complete
 // CEP:FAILURE: emits the diagnostics of each contained statement or expression.
 // CEP:ASSUMES: the caller pushed a scope for statement contexts.
@@ -435,6 +436,26 @@ auto check_block(TypeCheckState& state, const ast::Block& block, const Type* exp
         }
     }
     if (block.tail_expr == nullptr) {
+        // A block whose final statement is a return never falls through, so
+        // it types as never and satisfies any expected return type. Typing it
+        // unit instead made a tail-position `unsafe { return *p; }` fail with
+        // a spurious type_mismatch unless dead code followed it (the addr_of
+        // conformance row's trailing `return 1_u32;` was masking exactly
+        // this shape). expr_return already types as never and
+        // check_assignable already accepts a never source; only the block
+        // typing was wrong.
+        const ast::Node* last = block.statement_count != 0U
+            ? block.statements[block.statement_count - 1U] : nullptr;
+        const ast::Expr* payload = nullptr;
+        if (last != nullptr) {
+            payload = last->kind == ast::NodeKind::expr_stmt
+                ? static_cast<const ast::Expr*>(last)->lhs
+                : (last->kind == ast::NodeKind::expr_return
+                       ? static_cast<const ast::Expr*>(last) : nullptr);
+        }
+        if (payload != nullptr && payload->kind == ast::NodeKind::expr_return) {
+            return canonical_single(state, Type{TypeKind::never});
+        }
         return state.unit_type;
     }
     Type* tail_type = check_expression(state, *block.tail_expr, expected);

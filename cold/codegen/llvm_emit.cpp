@@ -223,8 +223,14 @@ constexpr unsigned k_call_args_inline = 8U;
         produced = instruction.opcode == TirOpcode::checked_div
             ? (signed_arith ? builder_.CreateSDiv(lhs, rhs) : builder_.CreateUDiv(lhs, rhs))
             : (signed_arith ? builder_.CreateSRem(lhs, rhs) : builder_.CreateURem(lhs, rhs));
-        // The aux flag (divisor-is-zero) was emitted by the TIR as a comparison;
-        // nothing extra is required here.
+        // Protocol (tir.hpp checked-arithmetic): aux = divisor-is-zero. The
+        // TIR site branches on aux, so the flag must be materialized here or
+        // the branch reads an undefined value id and the site fails emission.
+        if (instruction.aux.id != 0U) {
+            llvm::Value* flag = builder_.CreateICmpEQ(
+                rhs, llvm::Constant::getNullValue(rhs->getType()));
+            define_value(instruction.aux.id, flag);
+        }
         break;
     }
     case TirOpcode::checked_shl:
@@ -237,6 +243,15 @@ constexpr unsigned k_call_args_inline = 8U;
         produced = instruction.opcode == TirOpcode::checked_shl
             ? builder_.CreateShl(lhs, rhs)
             : (signed_arith ? builder_.CreateAShr(lhs, rhs) : builder_.CreateLShr(lhs, rhs));
+        // Protocol (tir.hpp checked-arithmetic): aux = shift-excess (the
+        // amount reaches or passes the operand bit width; a huge unsigned
+        // amount covers negative signed amounts too).
+        if (instruction.aux.id != 0U) {
+            llvm::Value* width = llvm::ConstantInt::get(
+                rhs->getType(), lhs->getType()->getIntegerBitWidth(), false);
+            llvm::Value* flag = builder_.CreateICmpUGE(rhs, width);
+            define_value(instruction.aux.id, flag);
+        }
         break;
     }
     case TirOpcode::wrapping_add:

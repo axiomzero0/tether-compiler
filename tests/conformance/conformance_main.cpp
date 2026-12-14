@@ -777,23 +777,23 @@ const tether::test::CheckCase kCheckCases[] = {
 // CEP:FAILURE: a failed assertion inside a case aborts the program before the summary line prints.
 // CEP:ASSUMES: kCheckCases, kCheckCases2, and kCheckCases3 list every case function of this program exactly once.
 // CEP:COST: one printf per case.
-// CEP:EVIDENCE: the "passed 32 conformance cases" summary line of this binary.
+// CEP:EVIDENCE: the "passed 36 conformance cases" summary line of this binary.
 // CEP:ID: TEST-408
 auto main() -> int {
-    for (const tether::test::CheckCase& entry : kCheckCases) {
-        entry.run();
-        std::printf("pass %s\n", entry.name);
+    constexpr std::size_t kTableCount = 4U;
+    const tether::test::CheckCase* const tables[kTableCount] = {
+        kCheckCases, kCheckCases2, kCheckCases3, kCheckCases4};
+    const std::size_t counts[kTableCount] = {
+        sizeof(kCheckCases) / sizeof(kCheckCases[0]), kCheckCases2Count,
+        kCheckCases3Count, kCheckCases4Count};
+    std::size_t total = 0U;
+    for (std::size_t table = 0U; table < kTableCount; table += 1U) {
+        for (std::size_t index = 0U; index < counts[table]; index += 1U) {
+            tables[table][index].run();
+            std::printf("pass %s\n", tables[table][index].name);
+        }
+        total += counts[table];
     }
-    for (std::size_t index = 0U; index < kCheckCases2Count; index += 1U) {
-        kCheckCases2[index].run();
-        std::printf("pass %s\n", kCheckCases2[index].name);
-    }
-    for (std::size_t index = 0U; index < kCheckCases3Count; index += 1U) {
-        kCheckCases3[index].run();
-        std::printf("pass %s\n", kCheckCases3[index].name);
-    }
-    std::printf("passed %zu conformance cases\n",
-                sizeof(kCheckCases) / sizeof(kCheckCases[0]) + kCheckCases2Count
-                    + kCheckCases3Count);
+    std::printf("passed %zu conformance cases\n", total);
     return 0;
 }
