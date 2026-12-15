@@ -525,7 +525,7 @@ auto run_program_pipeline(const std::vector<SourceBuffer>& sources, const Option
 // CEP:COST: constant.
 // CEP:EVIDENCE: conformance version case.
 [[nodiscard]] auto Invocation::version_banner() noexcept -> std::string_view {
-    return "tetherc 0.1.0 (LLVM 23.1.7)";
+    return "tetherc 0.2.0 (LLVM 23.1.7)";
 }
 
 }

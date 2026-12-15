@@ -1,7 +1,7 @@
-// name: hand_arith_shl_008
+// name: hand_enum_multi_payload_002
 // mode: run
 // expect-exit: 0
-// expect-stdout-json: "201590784\n"
+// expect-stdout-json: "27\n0\n"
 // expect-stderr-json: ""
 extern fn tty_write_char(c: u32) -> u32 effects { panic };
 
@@ -17,8 +17,18 @@ fn print_line(v: u32) -> u32 effects { panic } {
     print_u32(v);
     return tty_write_char(10_u32);
 }
+enum P { Pair(u32, u32), Empty }
+fn pair_sum(p: P) -> u32 effects { panic } {
+    let r: u32 = match p {
+        P::Pair(a, b) => { a + b }
+        P::Empty => { 0_u32 }
+    };
+    drop(p);
+    return r;
+}
 
 fn main() -> u32 effects { panic } {
-    print_line(98433_u32 << 11_u32);
+    print_line(pair_sum(P::Pair(5_u32, 22_u32)));
+    print_line(pair_sum(P::Empty));
     return 0_u32;
 }

@@ -192,14 +192,24 @@ constexpr std::uint32_t k_closure_name_offset = 0x2000'0000U;
     }
     std::uint64_t payload_size = 0U;
     std::uint32_t payload_align = k_enum_discriminant_width;
-    for (const EnumVariantEntry& variant : entry->variants) {
+    std::vector<std::vector<std::uint32_t>> variant_offsets(entry->variants.size());
+    for (std::size_t slot = 0; slot < entry->variants.size(); ++slot) {
+        const EnumVariantEntry& variant = entry->variants[slot];
         if (!variant.has_payload) {
             continue;
         }
-        const std::uint64_t size = tir_type_size(variant.payload_type, structs, 0U);
-        const std::uint32_t align = tir_type_align(variant.payload_type, structs, 0U);
-        payload_size = payload_size < size ? size : payload_size;
-        payload_align = payload_align < align ? align : payload_align;
+        // Each variant's payloads pack sequentially at aligned offsets
+        // within the region; the region sizes to the widest variant.
+        std::uint64_t cursor = 0U;
+        for (const TirType& payload : variant.payload_types) {
+            const std::uint32_t align = tir_type_align(payload, structs, 0U);
+            const std::uint64_t size = tir_type_size(payload, structs, 0U);
+            payload_align = payload_align < align ? align : payload_align;
+            cursor = (cursor + align - 1U) / align * align;
+            variant_offsets[slot].push_back(static_cast<std::uint32_t>(cursor));
+            cursor += size;
+        }
+        payload_size = payload_size < cursor ? cursor : payload_size;
     }
     const std::uint64_t payload_offset =
         (k_enum_discriminant_width + payload_align - 1U) / payload_align * payload_align;
@@ -231,6 +241,7 @@ constexpr std::uint32_t k_closure_name_offset = 0x2000'0000U;
     layout.enum_name_id = enum_name_id;
     layout.struct_name_id = aggregate.name_id;
     layout.payload_offset = payload_offset;
+    layout.variant_payload_offsets = std::move(variant_offsets);
     enum_layouts.push_back(layout);
     TirType resolved{};
     resolved.kind = sema::TypeKind::struct_;
@@ -531,12 +542,14 @@ auto TirBuilder::FunctionState::emit_store_dynamic(TirValue pointer, TirValue va
     if (enum_entry == nullptr) {
         return ExprResult{};
     }
-    for (const EnumVariantEntry& variant : enum_entry->variants) {
+    for (std::size_t variant_slot = 0; variant_slot < enum_entry->variants.size();
+         ++variant_slot) {
+        const EnumVariantEntry& variant = enum_entry->variants[variant_slot];
         if (!resolver(resolver_context, variant.name_id, &other) || other != variant_text) {
             continue;
         }
-        if (!variant.has_payload || expr.arg_count != 1U
-            || expr.args == nullptr || expr.args[0] == nullptr) {
+        if (!variant.has_payload || expr.arg_count != variant.payload_types.size()
+            || expr.args == nullptr) {
             return ExprResult{};
         }
         const TirType aggregate = enum_aggregate_type(enum_entry->name_id);
@@ -547,20 +560,28 @@ auto TirBuilder::FunctionState::emit_store_dynamic(TirValue pointer, TirValue va
         if (layout == nullptr) {
             return ExprResult{};
         }
-        const ExprResult argument = lower_expr_at(*expr.args[0], variant.payload_type);
-        if (argument.is_void || argument.value.id == 0U) {
-            return ExprResult{};
-        }
-        const TirValue stored = materialize_value(argument);
-        if (stored.id == 0U) {
-            return ExprResult{};
-        }
         const TirValue cell = emit_alloca(aggregate, 0U);
         TirType discriminant_type{};
         discriminant_type.kind = sema::TypeKind::i32;
         const TirValue discriminant = emit_const_int(variant.discriminant, discriminant_type);
         emit_store(cell, discriminant, 0U, 0U);
-        emit_store(cell, stored, layout->payload_offset, 0U);
+        for (std::uint32_t slot = 0U; slot < expr.arg_count; ++slot) {
+            const ast::Expr* argument = expr.args[slot];
+            if (argument == nullptr) {
+                return ExprResult{};
+            }
+            const ExprResult value = lower_expr_at(*argument, variant.payload_types[slot]);
+            if (value.is_void || value.value.id == 0U) {
+                return ExprResult{};
+            }
+            const TirValue stored = materialize_value(value);
+            if (stored.id == 0U) {
+                return ExprResult{};
+            }
+            emit_store(cell, stored,
+                       layout->payload_offset
+                           + layout->variant_payload_offsets[variant_slot][slot], 0U);
+        }
         ExprResult result{};
         result.type = aggregate;
         result.value = cell;
@@ -723,8 +744,19 @@ auto TirBuilder::FunctionState::emit_store_dynamic(TirValue pointer, TirValue va
         return lower_unsupported(expr);
     }
     const ExprResult base = lower_expr_at(*expr.lhs, TirType{});
-    if (base.is_void || base.value.id == 0U || !base.is_place) {
+    if (base.is_void || base.value.id == 0U) {
         return lower_unsupported(expr);
+    }
+    TirValue base_cell = base.value;
+    if (!base.is_place) {
+        // A value base (an aggregate call result) materializes into a
+        // fresh cell first: indexing offsets from a place, and the temp
+        // cell owns the value for the load's lifetime.
+        if (!is_aggregate_kind(base.type.kind)) {
+            return lower_unsupported(expr);
+        }
+        base_cell = emit_alloca(base.type, 0U);
+        emit_store(base_cell, base.value, 0U, 0U);
     }
     const StructEntry* layout = base.type.kind == sema::TypeKind::struct_
         ? find_struct(structs, base.type.name_id) : nullptr;
@@ -741,7 +773,7 @@ auto TirBuilder::FunctionState::emit_store_dynamic(TirValue pointer, TirValue va
         ExprResult result{};
         result.type = layout->field_types[position];
         result.is_void = false;
-        result.value = emit_load(base.value, result.type,
+        result.value = emit_load(base_cell, result.type,
                                  static_cast<std::uint64_t>(
                                      layout->field_offsets[position]));
         return result;
@@ -773,7 +805,7 @@ auto TirBuilder::FunctionState::emit_store_dynamic(TirValue pointer, TirValue va
         ExprResult result{};
         result.type = *base.type.element;
         result.is_void = false;
-        result.value = emit_load_dynamic(base.value, result.type, offset);
+        result.value = emit_load_dynamic(base_cell, result.type, offset);
         return result;
     }
     return lower_unsupported(expr);

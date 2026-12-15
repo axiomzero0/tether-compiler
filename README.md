@@ -1,6 +1,6 @@
 # Tether Compiler
 
-The Tether compiler converts Tether 0.1 source files (`.tth`) into checked
+The Tether compiler converts Tether 0.2 source files (`.tth`) into checked
 LLVM 23.1 intermediate representation and native objects. The language
 semantics are defined by `design.md`; the coding standard enforced on this
 repository is `standards.md` (CEP&CC 0.4); the verification standard is

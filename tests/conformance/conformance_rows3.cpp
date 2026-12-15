@@ -71,6 +71,16 @@ constexpr std::string_view kIndexCompoundGateSource =
     "    return make()[0_u32];\n"
     "}\n";
 
+// The capturing-closure gate fixture: the 0.1 closure grammar puts only
+// captures between the pipes, so `|| v + 1_u32` references a captured
+// binding — an env-carrying value shape no release defines yet.
+constexpr std::string_view kClosureCaptureGateSource =
+    "fn main() -> u32 effects { panic } {\n"
+    "    let v: u32 = 1_u32;\n"
+    "    let f: fn() -> u32 effects { panic } = || v + 1_u32;\n"
+    "    return f();\n"
+    "}\n";
+
 constexpr std::string_view kTupleGateSource =
     "fn main() -> u32 effects { panic } {\n"
     "    let t: (u32, u32) = (1_u32, 2_u32);\n"
@@ -221,15 +231,17 @@ auto check_tuple_literal_gates() -> void {
 }
 
 // CEP:ID: TEST-459
-// CEP:WHAT: proves indexing a call result gates with the honest construct diagnostic while binding-backed index expressions lower.
-// CEP:WHY: aggregate call results carry an inline value, not a cell — there is no place to offset from, so 0.1 requires the value to bind first; the gate keeps that surface explicit.
+// CEP:WHAT: proves indexing a call result lowers: the aggregate value materializes into a fresh cell and indexes through it.
+// CEP:WHY: aggregate call results carry an inline value, not a cell; 0.2 materializes them into a temporary cell at the index site, so no binding is required.
 // CEP:STATUS: complete
 // CEP:FAILURE: a wrong exit code or a missing construct diagnostic aborts through the assert contract.
-// CEP:ASSUMES: binding-backed index expressions lower (the array execution rows prove it); only value bases gate.
+// CEP:ASSUMES: binding-backed index expressions lower (the array execution rows prove it).
 // CEP:COST: one full pipeline run.
-// CEP:EVIDENCE: lower_unsupported_construct at the value-base index expression in this fixture.
+// CEP:EVIDENCE: the value-base index execution rows of tests/exec/hand/.
 auto check_index_compound_gates() -> void {
-    compile_gated(kIndexCompoundGateSource, "index_compound_gate");
+    // Value-base indexing lowers now: the aggregate call result
+    // materializes into a fresh cell and indexes through it.
+    compile_ok(kIndexCompoundGateSource, "index_compound_gate");
 }
 
 // CEP:ID: TEST-457
@@ -258,7 +270,19 @@ auto check_payload_enum_call_constructs() -> void {
     assert(text.find("call i32 @pick") != std::string::npos);
 }
 
-// CEP:ID: TEST-461
+// CEP:ID: TEST-471
+// CEP:WHAT: proves capturing closures gate with the honest construct diagnostic while the non-capturing form lowers.
+// CEP:WHY: a captured environment needs an env-carrying closure value (a closure type surface plus an env ABI) that no release defines; the gate keeps the boundary explicit instead of mis-lowering the captured read.
+// CEP:STATUS: complete
+// CEP:FAILURE: a wrong exit code or a missing construct diagnostic aborts through the assert contract.
+// CEP:ASSUMES: sema accepts the closure literal (captures resolve and the coercion types); only the lowering gates.
+// CEP:COST: one full pipeline run.
+// CEP:EVIDENCE: lower_unsupported_construct at the closure literal in this fixture.
+auto check_closure_capture_gates() -> void {
+    compile_gated(kClosureCaptureGateSource, "closure_capture_gate");
+}
+
+// CEP:ID: TEST-470
 // CEP:WHAT: proves addr_of on a direct binding compiles end to end: the immutable let demotes to a cell on first address-of and the dereference reads the same value through unsafe.
 // CEP:WHY: the pre-fix lowering rejected &x on immutable lets (direct bindings carry no place); the row pins the demotion protocol and the verified module.
 // CEP:STATUS: complete
@@ -287,7 +311,8 @@ const tether::test::CheckCase kCheckCases3[] = {
     {"struct_literal_local_compiles", check_struct_literal_local_compiles},
     {"struct_param_value", check_struct_param_value},
     {"tuple_literal_compiles", check_tuple_literal_gates},
-    {"index_compound_gates", check_index_compound_gates},
+    {"index_value_base_compiles", check_index_compound_gates},
+    {"closure_capture_gates", check_closure_capture_gates},
     {"array_literal_compiles", check_array_literal_gates},
     {"payload_enum_call_constructs", check_payload_enum_call_constructs},
     {"addr_of_direct_binding_compiles", check_addr_of_direct_binding_compiles},

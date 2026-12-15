@@ -1,7 +1,7 @@
-// name: hand_arith_sub_008
+// name: hand_value_base_index_000
 // mode: run
 // expect-exit: 0
-// expect-stdout-json: "98422\n"
+// expect-stdout-json: "25\n"
 // expect-stderr-json: ""
 extern fn tty_write_char(c: u32) -> u32 effects { panic };
 
@@ -17,8 +17,12 @@ fn print_line(v: u32) -> u32 effects { panic } {
     print_u32(v);
     return tty_write_char(10_u32);
 }
+fn make() -> (u32, u32) effects { panic } {
+    return (11_u32, 12_u32);
+}
 
 fn main() -> u32 effects { panic } {
-    print_line(98433_u32 - 11_u32);
+    let p: (u32, u32) = make();
+    print_line(make()[0_u32] + p[1_u32] + 2_u32);
     return 0_u32;
 }

@@ -1,7 +1,7 @@
-// name: hand_arith_mul_008
+// name: hand_enum_variant_let_006
 // mode: run
 // expect-exit: 0
-// expect-stdout-json: "1082763\n"
+// expect-stdout-json: "7\n"
 // expect-stderr-json: ""
 extern fn tty_write_char(c: u32) -> u32 effects { panic };
 
@@ -17,8 +17,15 @@ fn print_line(v: u32) -> u32 effects { panic } {
     print_u32(v);
     return tty_write_char(10_u32);
 }
+enum P { Pair(u32, u32), Empty }
 
 fn main() -> u32 effects { panic } {
-    print_line(98433_u32 * 11_u32);
+    let e: P = P::Empty;
+    let r: u32 = match e {
+        P::Pair(a, b) => { a + b }
+        P::Empty => { 7_u32 }
+    };
+    drop(e);
+    print_line(r);
     return 0_u32;
 }

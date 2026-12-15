@@ -136,17 +136,25 @@ struct MatchArmView {
 // CEP:COST: one load.
 // CEP:EVIDENCE: the guarded payload-enum execution rows of tests/exec/hand/.
 // CEP:ID: TIR-203
-auto TirBuilder::FunctionState::bind_variant_payload(TirValue scrutinee_cell,
-                                                     const EnumVariantEntry& variant,
-                                                     const ast::Pattern& binding_pattern,
-                                                     std::uint64_t payload_offset) noexcept
+auto TirBuilder::FunctionState::bind_variant_payload(
+    TirValue scrutinee_cell, const EnumVariantEntry& variant,
+    const ast::Pattern* const* binding_patterns, std::uint32_t pattern_count,
+    std::uint64_t payload_offset, const std::vector<std::uint32_t>& payload_offsets) noexcept
     -> void {
-    Binding binding{};
-    binding.name_id = binding_pattern.name_id;
-    binding.type = variant.payload_type;
-    binding.direct = true;
-    binding.value = emit_load(scrutinee_cell, variant.payload_type, payload_offset);
-    scopes.back().bindings.push_back(binding);
+    for (std::uint32_t slot = 0U; slot < pattern_count && slot < payload_offsets.size();
+         ++slot) {
+        const ast::Pattern* binding_pattern = binding_patterns[slot];
+        if (binding_pattern == nullptr) {
+            continue;
+        }
+        Binding binding{};
+        binding.name_id = binding_pattern->name_id;
+        binding.type = variant.payload_types[slot];
+        binding.direct = true;
+        binding.value = emit_load(scrutinee_cell, variant.payload_types[slot],
+                                  payload_offset + payload_offsets[slot]);
+        scopes.back().bindings.push_back(binding);
+    }
 }
 
 // CEP:ID: TIR-212
@@ -204,9 +212,8 @@ auto TirBuilder::FunctionState::bind_variant_payload(TirValue scrutinee_cell,
         const ast::Pattern& pattern = *arm.pattern;
         const bool payload_arm = enum_layout != nullptr
             && pattern.kind == ast::NodeKind::pattern_path
-            && pattern.field_count == 1U
-            && pattern.fields != nullptr && pattern.fields[0] != nullptr
-            && pattern.fields[0]->kind == ast::NodeKind::pattern_binding;
+            && pattern.field_count >= 1U
+            && pattern.fields != nullptr;
         if (pattern.kind == ast::NodeKind::pattern_wildcard ||
             pattern.kind == ast::NodeKind::pattern_binding) {
             body_block = new_block();
@@ -224,10 +231,14 @@ auto TirBuilder::FunctionState::bind_variant_payload(TirValue scrutinee_cell,
                 }
             }
             const EnumVariantEntry* variant = nullptr;
+            std::size_t variant_slot = 0U;
             if (enum_entry != nullptr) {
-                for (const EnumVariantEntry& candidate : enum_entry->variants) {
-                    if (candidate.name_id == pattern.name_id && candidate.has_payload) {
+                for (std::size_t slot = 0; slot < enum_entry->variants.size(); ++slot) {
+                    const EnumVariantEntry& candidate = enum_entry->variants[slot];
+                    if (candidate.name_id == pattern.name_id && candidate.has_payload
+                        && candidate.payload_types.size() == pattern.field_count) {
                         variant = &candidate;
+                        variant_slot = slot;
                         break;
                     }
                 }
@@ -252,11 +263,12 @@ auto TirBuilder::FunctionState::bind_variant_payload(TirValue scrutinee_cell,
             if (arm.guard != nullptr) {
                 emit_cond_branch(equals, guard_block, chain_block);
                 switch_to(guard_block);
-                // The payload binding lands BEFORE the guard: guards may
-                // reference the bound value, and the binding lives in the
-                // arm's scope, so the body sees it too.
-                bind_variant_payload(scrutinee.value, *variant, *pattern.fields[0],
-                                     enum_layout->payload_offset);
+                // The payload bindings land BEFORE the guard: guards may
+                // reference the bound values, and the bindings live in the
+                // arm's scope, so the body sees them too.
+                bind_variant_payload(scrutinee.value, *variant, pattern.fields,
+                                     pattern.field_count, enum_layout->payload_offset,
+                                     enum_layout->variant_payload_offsets[variant_slot]);
                 const ExprResult guard = lower_expr(*arm.guard, bool_type());
                 if (!current_terminated) {
                     emit_cond_branch(guard.value, body_block, chain_block);
@@ -264,8 +276,9 @@ auto TirBuilder::FunctionState::bind_variant_payload(TirValue scrutinee_cell,
             } else {
                 emit_cond_branch(equals, body_block, chain_block);
                 switch_to(body_block);
-                bind_variant_payload(scrutinee.value, *variant, *pattern.fields[0],
-                                     enum_layout->payload_offset);
+                bind_variant_payload(scrutinee.value, *variant, pattern.fields,
+                                     pattern.field_count, enum_layout->payload_offset,
+                                     enum_layout->variant_payload_offsets[variant_slot]);
             }
         } else if (pattern.kind == ast::NodeKind::pattern_literal) {
             const TirValue constant = match_pattern_constant(pattern, scrutinee.type);

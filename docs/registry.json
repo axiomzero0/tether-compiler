@@ -660,6 +660,9 @@
     "SEMA-315": {
       "file": "docs/functions/SEMA/SEMA-315.md"
     },
+    "SEMA-316": {
+      "file": "docs/functions/SEMA/SEMA-316.md"
+    },
     "SEMA-400": {
       "file": "docs/functions/SEMA/SEMA-400.md"
     },
@@ -1170,6 +1173,12 @@
     "TEST-47": {
       "file": "docs/functions/TEST/TEST-47.md"
     },
+    "TEST-470": {
+      "file": "docs/functions/TEST/TEST-470.md"
+    },
+    "TEST-471": {
+      "file": "docs/functions/TEST/TEST-471.md"
+    },
     "TEST-48": {
       "file": "docs/functions/TEST/TEST-48.md"
     },
@@ -1461,8 +1470,62 @@
     "TIR-191": {
       "file": "docs/functions/TIR/TIR-191.md"
     },
+    "TIR-192": {
+      "file": "docs/functions/TIR/TIR-192.md"
+    },
+    "TIR-193": {
+      "file": "docs/functions/TIR/TIR-193.md"
+    },
+    "TIR-195": {
+      "file": "docs/functions/TIR/TIR-195.md"
+    },
+    "TIR-196": {
+      "file": "docs/functions/TIR/TIR-196.md"
+    },
+    "TIR-197": {
+      "file": "docs/functions/TIR/TIR-197.md"
+    },
+    "TIR-198": {
+      "file": "docs/functions/TIR/TIR-198.md"
+    },
+    "TIR-199": {
+      "file": "docs/functions/TIR/TIR-199.md"
+    },
     "TIR-2": {
       "file": "docs/functions/TIR/TIR-2.md"
+    },
+    "TIR-200": {
+      "file": "docs/functions/TIR/TIR-200.md"
+    },
+    "TIR-201": {
+      "file": "docs/functions/TIR/TIR-201.md"
+    },
+    "TIR-202": {
+      "file": "docs/functions/TIR/TIR-202.md"
+    },
+    "TIR-204": {
+      "file": "docs/functions/TIR/TIR-204.md"
+    },
+    "TIR-205": {
+      "file": "docs/functions/TIR/TIR-205.md"
+    },
+    "TIR-206": {
+      "file": "docs/functions/TIR/TIR-206.md"
+    },
+    "TIR-207": {
+      "file": "docs/functions/TIR/TIR-207.md"
+    },
+    "TIR-209": {
+      "file": "docs/functions/TIR/TIR-209.md"
+    },
+    "TIR-210": {
+      "file": "docs/functions/TIR/TIR-210.md"
+    },
+    "TIR-211": {
+      "file": "docs/functions/TIR/TIR-211.md"
+    },
+    "TIR-212": {
+      "file": "docs/functions/TIR/TIR-212.md"
     },
     "VERIFY-000": {
       "file": "docs/functions/VERIFY/VERIFY-000.md"

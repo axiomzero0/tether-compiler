@@ -377,7 +377,14 @@ auto check_var_declaration(TypeCheckState& state, const ast::VarDecl& decl) noex
     const Type* initializer_type = check_expression(state, *decl.initializer, declared);
     if (decl.declared_type != nullptr) {
         check_assignable(state, declared, initializer_type, decl.initializer->range);
-        if (!is_copy_type(state, declared) && is_place_expression(*decl.initializer) && !decl.is_let_underscore) {
+        // A qualified variant path in initializer position is a VALUE
+        // expression (it names an enum variant or constant, never a local
+        // binding), so binding it moves nothing: `let e: Q = Q::None;`
+        // must not trip the move-out guard.
+        const bool variant_value_init = decl.initializer->kind == ast::NodeKind::expr_path
+            && lookup_binding(state, decl.initializer->name_id) == nullptr;
+        if (!is_copy_type(state, declared) && is_place_expression(*decl.initializer)
+            && !variant_value_init && !decl.is_let_underscore) {
             emit_diag(state, core::DiagId::type_mismatch, decl.initializer->range);
         }
     }

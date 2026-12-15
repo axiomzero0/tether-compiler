@@ -1,7 +1,7 @@
-// name: hand_fnptr_reassign_007
+// name: hand_enum_multi_payload_001
 // mode: run
 // expect-exit: 0
-// expect-stdout-json: "60\n34\n"
+// expect-stdout-json: "16\n0\n"
 // expect-stderr-json: ""
 extern fn tty_write_char(c: u32) -> u32 effects { panic };
 
@@ -17,18 +17,18 @@ fn print_line(v: u32) -> u32 effects { panic } {
     print_u32(v);
     return tty_write_char(10_u32);
 }
-fn add(a: u32, b: u32) -> u32 effects { panic } {
-    return a + b;
-}
-
-fn sub(a: u32, b: u32) -> u32 effects { panic } {
-    return a - b;
+enum P { Pair(u32, u32), Empty }
+fn pair_sum(p: P) -> u32 effects { panic } {
+    let r: u32 = match p {
+        P::Pair(a, b) => { a + b }
+        P::Empty => { 0_u32 }
+    };
+    drop(p);
+    return r;
 }
 
 fn main() -> u32 effects { panic } {
-    let mut f: fn(u32, u32) -> u32 effects { panic } = add;
-    print_line(f(47_u32, 13_u32));
-    f = sub;
-    print_line(f(47_u32, 13_u32));
+    print_line(pair_sum(P::Pair(4_u32, 12_u32)));
+    print_line(pair_sum(P::Empty));
     return 0_u32;
 }

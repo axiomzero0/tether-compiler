@@ -1148,6 +1148,72 @@ family("closure_capture_gate", 3, _closure_capture_gate)
 
 
 # ---------------------------------------------------------------------------
+# 0.2 surface: multi-payload variants, variant-let, value-base indexing
+# ---------------------------------------------------------------------------
+
+PAIR_DECL = "enum P { Pair(u32, u32), Empty }\n"
+
+PAIR_ADD = """fn pair_sum(p: P) -> u32 effects { panic } {
+    let r: u32 = match p {
+        P::Pair(a, b) => { a + b }
+        P::Empty => { 0_u32 }
+    };
+    drop(p);
+    return r;
+}
+"""
+
+
+def _enum_multi_payload(seed: int) -> tuple:
+    a, b = seed + 3, seed * 10 + 2
+    src = program(
+        f"    print_line(pair_sum(P::Pair({a}_u32, {b}_u32)));\n"
+        f"    print_line(pair_sum(P::Empty));\n"
+        f"    return 0_u32;\n", PAIR_DECL + PAIR_ADD)
+    return src, expected(f"{a + b}\n0\n")
+
+
+family("enum_multi_payload", 9, _enum_multi_payload)
+
+
+def _enum_variant_let(seed: int) -> tuple:
+    # A payload-less variant value bound directly (pins the qualified-path
+    # place fix: the let moves nothing).
+    v = seed + 1
+    src = program(
+        f"    let e: P = P::Empty;\n"
+        f"    let r: u32 = match e {{\n"
+        f"        P::Pair(a, b) => {{ a + b }}\n"
+        f"        P::Empty => {{ {v}_u32 }}\n"
+        f"    }};\n"
+        f"    drop(e);\n"
+        f"    print_line(r);\n"
+        f"    return 0_u32;\n", PAIR_DECL)
+    return src, expected(f"{v}\n")
+
+
+family("enum_variant_let", 9, _enum_variant_let)
+
+
+MAKE_PAIR2 = """fn make() -> (u32, u32) effects { panic } {
+    return (11_u32, 12_u32);
+}
+"""
+
+
+def _value_base_index(seed: int) -> tuple:
+    v = seed + 2
+    src = program(
+        f"    let p: (u32, u32) = make();\n"
+        f"    print_line(make()[0_u32] + p[1_u32] + {v}_u32);\n"
+        f"    return 0_u32;\n", MAKE_PAIR2)
+    return src, expected(f"{11 + 12 + v}\n")
+
+
+family("value_base_index", 9, _value_base_index)
+
+
+# ---------------------------------------------------------------------------
 # Negative rows: honest diagnostics, no object, nonzero exit
 # ---------------------------------------------------------------------------
 

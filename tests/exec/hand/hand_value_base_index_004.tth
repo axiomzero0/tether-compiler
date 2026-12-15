@@ -1,7 +1,7 @@
-// name: hand_enum_payload_return_007
+// name: hand_value_base_index_004
 // mode: run
 // expect-exit: 0
-// expect-stdout-json: "59\n"
+// expect-stdout-json: "29\n"
 // expect-stderr-json: ""
 extern fn tty_write_char(c: u32) -> u32 effects { panic };
 
@@ -17,18 +17,12 @@ fn print_line(v: u32) -> u32 effects { panic } {
     print_u32(v);
     return tty_write_char(10_u32);
 }
-enum Opt { None, Some(u32) }
-fn make(v: u32) -> Opt effects { panic } {
-    return Opt::Some(v);
+fn make() -> (u32, u32) effects { panic } {
+    return (11_u32, 12_u32);
 }
 
 fn main() -> u32 effects { panic } {
-    let o: Opt = make(59_u32);
-    let r: u32 = match o {
-        Opt::None => { 1_u32 }
-        Opt::Some(x) => { x }
-    };
-    drop(o);
-    print_line(r);
+    let p: (u32, u32) = make();
+    print_line(make()[0_u32] + p[1_u32] + 6_u32);
     return 0_u32;
 }

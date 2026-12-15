@@ -1,7 +1,7 @@
-// name: hand_enum_payload_match_local_007
+// name: hand_enum_variant_let_002
 // mode: run
 // expect-exit: 0
-// expect-stdout-json: "36\n"
+// expect-stdout-json: "3\n"
 // expect-stderr-json: ""
 extern fn tty_write_char(c: u32) -> u32 effects { panic };
 
@@ -17,15 +17,15 @@ fn print_line(v: u32) -> u32 effects { panic } {
     print_u32(v);
     return tty_write_char(10_u32);
 }
-enum Opt { None, Some(u32) }
+enum P { Pair(u32, u32), Empty }
 
 fn main() -> u32 effects { panic } {
-    let o: Opt = Opt::Some(18_u32);
-    let r: u32 = match o {
-        Opt::None => { 0_u32 }
-        Opt::Some(x) => { x * 2_u32 }
+    let e: P = P::Empty;
+    let r: u32 = match e {
+        P::Pair(a, b) => { a + b }
+        P::Empty => { 3_u32 }
     };
-    drop(o);
+    drop(e);
     print_line(r);
     return 0_u32;
 }

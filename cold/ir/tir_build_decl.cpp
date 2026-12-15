@@ -346,13 +346,17 @@ auto TirBuilder::FunctionState::collect_enum(const ast::EnumDecl& enum_decl) noe
         record.discriminant = variant->discriminant_explicit
                                   ? variant->discriminant
                                   : static_cast<std::uint64_t>(index);
-        record.has_payload = variant->payload_count == 1U
-            && variant->payload_types != nullptr && variant->payload_types[0] != nullptr;
+        record.has_payload = variant->payload_count > 0U
+            && variant->payload_types != nullptr;
         if (record.has_payload) {
-            // One payload type per variant: the 0.1 tagged-union surface
-            // declares single-payload variants, and the aggregate layout
-            // stores this type into the enum's payload region.
-            record.payload_type = resolve_type(variant->payload_types[0]);
+            // The tagged-union surface declares one or more payload types
+            // per variant; the aggregate layout stores each into the
+            // enum's payload region at the variant's own offsets.
+            for (std::uint32_t slot = 0U; slot < variant->payload_count; ++slot) {
+                record.payload_types.push_back(
+                    variant->payload_types[slot] != nullptr
+                        ? resolve_type(variant->payload_types[slot]) : TirType{});
+            }
         }
         entry.variants.push_back(record);
     }

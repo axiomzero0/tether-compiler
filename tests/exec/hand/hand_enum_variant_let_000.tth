@@ -1,7 +1,7 @@
-// name: hand_struct_return_value_007
+// name: hand_enum_variant_let_000
 // mode: run
 // expect-exit: 0
-// expect-stdout-json: "65\n"
+// expect-stdout-json: "1\n"
 // expect-stderr-json: ""
 extern fn tty_write_char(c: u32) -> u32 effects { panic };
 
@@ -17,15 +17,15 @@ fn print_line(v: u32) -> u32 effects { panic } {
     print_u32(v);
     return tty_write_char(10_u32);
 }
-#[copy]
-struct S { v: u32 }
-
-fn make(v: u32) -> S effects { panic } {
-    return S { v: v };
-}
+enum P { Pair(u32, u32), Empty }
 
 fn main() -> u32 effects { panic } {
-    let s: S = make(65_u32);
-    print_line(s.v);
+    let e: P = P::Empty;
+    let r: u32 = match e {
+        P::Pair(a, b) => { a + b }
+        P::Empty => { 1_u32 }
+    };
+    drop(e);
+    print_line(r);
     return 0_u32;
 }

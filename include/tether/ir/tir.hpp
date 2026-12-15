@@ -223,16 +223,21 @@ struct EnumLayout {
     std::uint32_t enum_name_id = 0;
     std::uint32_t struct_name_id = 0;
     std::uint64_t payload_offset = 0;
+    // Per-variant payload offsets (absolute from the aggregate's start),
+    // indexed by the variant's declaration position; empty rows for
+    // payload-less variants.
+    std::vector<std::vector<std::uint32_t>> variant_payload_offsets;
 };
 
 struct EnumVariantEntry {
     std::uint32_t name_id = 0;
     std::uint64_t discriminant = 0;
     bool has_payload = false;
-    // The resolved payload type for payload-bearing variants (error kind
-    // otherwise); construction stores it into the enum aggregate's payload
-    // region and match arms bind loads of it.
-    TirType payload_type{};
+    // The resolved payload types for payload-bearing variants (empty
+    // otherwise); construction stores each into the enum aggregate's
+    // payload region at the variant's offsets and match arms bind loads
+    // of them.
+    std::vector<TirType> payload_types;
 };
 
 struct EnumEntry {
@@ -760,8 +765,10 @@ struct TirBuilder::FunctionState {
     [[nodiscard]] auto lower_index(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_variant_construction(const ast::Expr& expr) noexcept -> ExprResult;
     auto bind_variant_payload(TirValue scrutinee_cell, const EnumVariantEntry& variant,
-                              const ast::Pattern& binding_pattern,
-                              std::uint64_t payload_offset) noexcept -> void;
+                              const ast::Pattern* const* binding_patterns,
+                              std::uint32_t pattern_count, std::uint64_t payload_offset,
+                              const std::vector<std::uint32_t>& payload_offsets) noexcept
+        -> void;
     // Mints the anonymous function for one non-capturing closure literal
     // and returns the const_fn_ptr value naming it.
     [[nodiscard]] auto lower_closure(const ast::Expr& expr) noexcept -> ExprResult;
