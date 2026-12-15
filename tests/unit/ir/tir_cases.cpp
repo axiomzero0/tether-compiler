@@ -562,12 +562,12 @@ constexpr std::uint32_t kMethodFunctionIndex = 0U;
 constexpr std::uint32_t kCallerFunctionIndex = 1U;
 constexpr std::uint64_t kReceiverConstant = 10U;
 constexpr std::uint64_t kOperandConstant = 5U;
-
-// Fixture indexes and constants of the counted-loop case.
-constexpr std::uint32_t kSumFunctionIndex = 0U;
-constexpr std::uint32_t kOneLoopTest = 1U;
-constexpr std::uint32_t kOneCounterIncrement = 1U;
-constexpr std::uint64_t kCounterStep = 1U;
+// A stale duplicate block of the counted-loop fixture constants (kSumFunctionIndex,
+// kOneLoopTest, kOneCounterIncrement, kCounterStep) once sat here, left behind by
+// the tir_cases.cpp -> tir_cases_loop.cpp split: the counted-loop case and its
+// own identical constants live in tir_cases_loop.cpp (case_for_counted_loop).
+// The unused duplicates failed the pinned clang -Werror build and were removed
+// rather than silenced; no case was lost.
 
 // CEP:ID: TEST-12
 // CEP:WHAT: A payload-less enum variant match lowers to cmp_eq comparisons against the declared discriminants of the named variants.

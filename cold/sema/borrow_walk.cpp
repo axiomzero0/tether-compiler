@@ -328,7 +328,10 @@ auto walk_if(BorrowState& state, const ast::Expr& expr) noexcept -> void {
         restore_snapshot(state, then_exit);
         state.diverged = true;
     } else {
-        merge_snapshots(state, then_exit, else_exit);
+        // Both branches are live: intersect their states bounded by the entry
+        // prefix; branch-local bindings discharged inside their own scopes and
+        // never reach this join by index.
+        merge_snapshots(state, entry, then_exit, else_exit);
     }
 }
 
@@ -349,16 +352,30 @@ auto walk_loop(BorrowState& state, const ast::Expr& expr) noexcept -> void {
     if (expr.body != nullptr) {
         walk_block(state, *static_cast<const ast::Block*>(expr.body));
     }
-    // Back edge: merge the body exit into the entry state and walk once more so
-    // that values consumed in iteration one are seen as consumed in iteration two.
+    /*
+     * Back edge: merge the body exit into the entry state and walk once more so
+     * that values consumed in iteration one are seen as consumed in iteration two.
+     * A body that diverged via return never reaches the loop head, so its exit
+     * state must not poison the head (the pre-fix merge produced false
+     * use_after_move after early-return-in-loop bodies): the head keeps the
+     * entry state and the replay pass is skipped. break/continue divergence is
+     * the opposite case: those edges leave the loop, not the function, and the
+     * 0.2 walk has no separate break-edge capture, so the merged
+     * head-plus-body-exit state remains the conservative record of what the
+     * break path consumed (today's behavior, preserved).
+     */
     const Snapshot body_exit = take_snapshot(state);
     restore_snapshot(state, entry);
-    merge_snapshots(state, entry, body_exit);
-    const Snapshot merged_entry = take_snapshot(state);
-    if (expr.body != nullptr) {
-        walk_block(state, *static_cast<const ast::Block*>(expr.body));
+    if (!body_exit.diverged || body_exit.exited_via_break) {
+        merge_snapshots(state, entry, entry, body_exit);
+        const Snapshot merged_entry = take_snapshot(state);
+        if (!body_exit.diverged) {
+            if (expr.body != nullptr) {
+                walk_block(state, *static_cast<const ast::Block*>(expr.body));
+            }
+            restore_snapshot(state, merged_entry);
+        }
     }
-    restore_snapshot(state, merged_entry);
     if (!state.loop_frames.empty()) {
         state.loop_frames.pop_back();
     }
@@ -376,14 +393,26 @@ auto walk_match(BorrowState& state, const ast::Expr& expr) noexcept -> void {
     if (expr.lhs != nullptr) {
         walk_expr(state, *expr.lhs, kModeRead);
     }
-    Snapshot merged = take_snapshot(state);
-    bool first_arm = true;
+    const Snapshot entry = take_snapshot(state);
+    /*
+     * Every arm walks from the match entry: arms are mutually exclusive
+     * paths, so a binding moved in an earlier arm must not appear moved when
+     * a later arm is checked (the pre-fix walk checked arm k against the
+     * accumulated join of arms 0..k-1 and produced false use_after_move on
+     * legal programs). Diverged arms (return or break) contribute nothing to
+     * the join, matching walk_if's adopt-whole rule for diverged branches;
+     * when every arm diverged, the post-match state is diverged with the
+     * break flag preserved for an enclosing loop.
+     */
+    Snapshot joined = entry;
+    bool any_live = false;
+    bool any_broke = false;
     for (std::uint32_t index = 0; index < expr.arm_count; index += 1U) {
         const ast::MatchArm* arm = expr.arms != nullptr ? expr.arms[index] : nullptr;
         if (arm == nullptr) {
             continue;
         }
-        const Snapshot arm_entry = take_snapshot(state);
+        restore_snapshot(state, entry);
         if (arm->guard != nullptr) {
             walk_expr(state, *arm->guard, kModeRead);
         }
@@ -391,17 +420,20 @@ auto walk_match(BorrowState& state, const ast::Expr& expr) noexcept -> void {
             walk_expr(state, *arm->body, kModeRead);
         }
         const Snapshot arm_exit = take_snapshot(state);
-        restore_snapshot(state, arm_entry);
-        if (first_arm) {
-            merged = arm_exit;
-            first_arm = false;
-        } else {
-            const Snapshot previous = merged;
-            merge_snapshots(state, previous, arm_exit);
-            merged = take_snapshot(state);
+        if (arm_exit.diverged) {
+            any_broke = any_broke || arm_exit.exited_via_break;
+            continue;
         }
+        const Snapshot previous = joined;
+        merge_snapshots(state, entry, previous, arm_exit);
+        joined = take_snapshot(state);
+        any_live = true;
     }
-    restore_snapshot(state, merged);
+    restore_snapshot(state, joined);
+    if (!any_live && expr.arm_count != 0U) {
+        state.diverged = true;
+        state.exited_via_break = any_broke;
+    }
 }
 
 // CEP:WHAT: Walks one block with a scope frame and full scope-exit obligations.
@@ -685,25 +717,42 @@ auto BorrowChecker::check(const CheckedProgram& program) noexcept -> bool {
 
 // --- class method adapters (declared in borrow.hpp; the walk lives in borrow_detail). ---
 
-// CEP:WHAT: Walks one function: parameters bind as initialized slots, the body discharges at exit.
-// CEP:WHY: Function boundaries are the ownership region; obligations discharge innermost outward (TTH-004 sections 9, 11.5).
+// CEP:WHAT: Walks one function: parameters bind as initialized slots, the body discharges at exit; the walk state is reset at entry (one state per function walk).
+// CEP:WHY: Function boundaries are the ownership region; obligations discharge innermost outward (TTH-004 sections 9, 11.5); state isolation between regions is what keeps slot ids and state indices consistent (TTH-004 section 14.4).
 // CEP:STATUS: complete
 // CEP:FAILURE: emits ownership diagnostics through the shared state.
 // CEP:ASSUMES: the type checker validated signatures; param types carry explicit shapes.
 // CEP:COST: O(statements x loans).
-// CEP:EVIDENCE: function-level cases of tests/unit/sema/borrow_test.cpp.
+// CEP:EVIDENCE: function-level cases of tests/unit/sema/borrow_test.cpp; the reset is regression-tested by the loop-then-function replay case (no cross-function state desync).
 // CEP:ID: BORROW-217
 auto BorrowChecker::visit_function(const FunctionModel& function) noexcept -> void {
     BorrowState* state = state_;
     if (state == nullptr) {
         return;
     }
-    state->frames.emplace_back();
-    // Divergence is a per-function property: the previous function's final
-    // return left state->diverged set, and the block walker treats a
-    // diverged state as unreachable, so an uncleared flag would skip this
-    // function's whole body and every owned slot would fail discharge.
+    // One state per function walk (the shared-state contract of
+    // borrow_internal.hpp): the previous function's identity tables, deferred
+    // actions, pending-loan linkage, and walk budget must not leak into this
+    // walk. Leaked identity records desynchronized slot ids from the state
+    // arrays; leaked defers executed against the next function's frames;
+    // accumulated walk_steps silently under-checked every function after a
+    // large one (false negatives), and bail silenced them outright.
+    state->slots.clear();
+    state->sstate.clear();
+    state->places.clear();
+    state->pstate.clear();
+    state->loans.clear();
+    state->lstate.clear();
+    state->defers.clear();
+    state->loop_frames.clear();
+    state->walk_steps = 0U;
+    state->depth = 0U;
+    state->bail = false;
+    state->pending_loan = -1;
     state->diverged = false;
+    state->exited_via_break = false;
+    state->frames.clear();
+    state->frames.emplace_back();
     // Parameters bind as initialized, mutable-consented slots of their declared shape.
     const ast::FnDecl* decl = function.decl;
     for (std::uint32_t index = 0; decl != nullptr && index < decl->param_count; index += 1U) {
@@ -732,6 +781,17 @@ auto BorrowChecker::visit_function(const FunctionModel& function) noexcept -> vo
     }
     // The function body block discharges its own frame; the parameter frame discharges last.
     borrow_detail::discharge_function(*state);
+    /*
+     * A bailed walk (walk-step or depth budget exhausted) is a capacity
+     * limit, not a verdict: reporting it keeps the check's return value
+     * false and the diagnostic visible instead of silently certifying a
+     * function whose analysis was incomplete (THPCS 9.3; the pre-fix walk
+     * returned a clean verdict for such functions).
+     */
+    if (state->bail) {
+        borrow_detail::emit_borrow_diag(*state, core::DiagId::driver_capacity_exceeded,
+                                        decl != nullptr ? decl->range : core::SourceRange{});
+    }
     state->frames.clear();
 }
 

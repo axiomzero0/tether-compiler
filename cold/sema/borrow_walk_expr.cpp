@@ -37,6 +37,12 @@ auto walk_expr(BorrowState& state, const ast::Expr& expr, WalkMode mode) noexcep
     state.walk_steps += 1U;
     state.depth += 1U;
     if (state.depth > kMaxWalkDepth) {
+        /*
+         * Depth exhaustion is a capacity limit, not a verdict: mark the walk
+         * bailed so visit_function reports driver_capacity_exceeded instead
+         * of silently skipping the rest of this function's analysis.
+         */
+        state.bail = true;
         state.depth -= 1U;
         return;
     }
@@ -214,7 +220,13 @@ auto walk_expr(BorrowState& state, const ast::Expr& expr, WalkMode mode) noexcep
     }
     case ast::NodeKind::expr_break:
     case ast::NodeKind::expr_continue: {
+        /*
+         * break and continue are loop-exit edges, not function exits: the
+         * flag lets walk_loop distinguish them from return-divergence when
+         * deciding whether the body exit state reaches the loop head.
+         */
         state.diverged = true;
+        state.exited_via_break = true;
         break;
     }
     case ast::NodeKind::expr_unsafe: {

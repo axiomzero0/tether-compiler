@@ -245,6 +245,57 @@ auto e_if(core::BumpArena& arena, ast::Expr* condition, ast::Block* then_body) -
     return expr;
 }
 
+// CEP:ID: BORROW-110
+// CEP:WHAT: builds a while expression and an if-else expression in the parser's node shapes.
+// CEP:WHY: the walk-state regression fixtures need loop replay and asymmetric branch bindings; the parser's shapes are lhs=condition plus body for while, and lhs=condition, body=then block, rhs=else expr_block for if-else.
+// CEP:STATUS: complete
+// CEP:FAILURE: none; the builder only fills node fields and runs no assertion.
+// CEP:ASSUMES: the condition expressions and blocks were built in the same arena.
+// CEP:COST: one arena bump per node.
+// CEP:EVIDENCE: the loop-replay and branch-asymmetry regression cases.
+auto e_while(core::BumpArena& arena, ast::Expr* condition, ast::Block* body) -> ast::Expr* {
+    ast::Expr* expr = e_node(arena, ast::NodeKind::expr_while);
+    expr->lhs = condition;
+    expr->body = body;
+    return expr;
+}
+
+auto e_if_else(core::BumpArena& arena, ast::Expr* condition, ast::Block* then_body,
+               ast::Block* else_body) -> ast::Expr* {
+    ast::Expr* expr = e_node(arena, ast::NodeKind::expr_if);
+    expr->lhs = condition;
+    expr->body = then_body;
+    ast::Expr* else_block = e_node(arena, ast::NodeKind::expr_block);
+    else_block->body = else_body;
+    expr->rhs = else_block;
+    return expr;
+}
+
+// CEP:ID: BORROW-111
+// CEP:WHAT: builds a function declaration with one parameter list.
+// CEP:WHY: the walk-state regression fixtures need functions whose parameters are read after a loop-bearing or branch-binding function in the same module; parameters bind as initialized slots in the walk.
+// CEP:STATUS: complete
+// CEP:FAILURE: none; the builder only fills node fields and runs no assertion.
+// CEP:ASSUMES: the parameter type expressions and the body block were built in the same arena.
+// CEP:COST: one bump per node plus the parameter pointer array.
+// CEP:EVIDENCE: the loop-replay and branch-asymmetry regression cases.
+auto d_fn_params(core::BumpArena& arena, std::uint32_t name_id, ast::TypeExpr* return_type,
+                  const std::vector<std::pair<std::uint32_t, ast::TypeExpr*>>& params,
+                  ast::Block* body) -> ast::Node* {
+    std::vector<ast::Param*> param_nodes{};
+    for (const std::pair<std::uint32_t, ast::TypeExpr*>& param : params) {
+        ast::Param* node = arena.make<ast::Param>();
+        node->kind = ast::NodeKind::param;
+        node->name_id = param.first;
+        node->type = param.second;
+        param_nodes.push_back(node);
+    }
+    ast::FnDecl* decl = static_cast<ast::FnDecl*>(d_fn(arena, name_id, return_type, body));
+    decl->params = pointer_array(arena, param_nodes);
+    decl->param_count = static_cast<std::uint32_t>(param_nodes.size());
+    return decl;
+}
+
 // CEP:ID: BORROW-107
 // CEP:WHAT: builds a struct literal from name/expression initializer pairs.
 // CEP:WHY: constructing the non-Copy struct is what creates the obligations the cases enforce.
@@ -426,6 +477,9 @@ auto shared_ref(core::BumpArena& arena) -> ast::TypeExpr* {
 auto mut_ref(core::BumpArena& arena) -> ast::TypeExpr* {
     return t_ref(arena, u32_type(arena), true);
 }
+auto mut_ref_of(core::BumpArena& arena, ast::TypeExpr* element) -> ast::TypeExpr* {
+    return t_ref(arena, element, true);
+}
 
 // One non-Copy struct declaration shared by the ownership cases.
 auto owned_struct_items(Fixture& fixture, std::uint32_t struct_id, std::uint32_t field_id)
@@ -536,6 +590,14 @@ const tether::test::CheckCase kCheckCases[] = {
     {"shadowing_reject", case_shadowing_reject},
     {"unused_owned_value_reject", case_unused_owned_value_reject},
     {"uninitialized_let_read_reject", case_uninitialized_let_read_reject},
+    {"loop_replay_param_read_accept", case_loop_replay_param_read_accept},
+    {"branch_asymmetric_bindings_accept", case_branch_asymmetric_bindings_accept},
+    {"uninit_moved_join_label_reject", case_uninit_moved_join_label_reject},
+    {"two_arm_loans_both_block_reject", case_two_arm_loans_both_block_reject},
+    {"conditional_end_borrow_blocks_reject", case_conditional_end_borrow_blocks_reject},
+    {"loop_return_no_poison_accept", case_loop_return_no_poison_accept},
+    {"arm_local_loan_owner_dropped_reject", case_arm_local_loan_owner_dropped_reject},
+    {"conditional_init_destruction_limitation_accept", case_conditional_init_destruction_limitation_accept},
 };
 
 } // namespace tether::sema_test::borrow
@@ -547,7 +609,7 @@ using tether::sema_test::borrow::kCheckCases;
 // CEP:STATUS: complete
 // CEP:FAILURE: a failing assert aborts the binary through the standard assert path (-UNDEBUG).
 // CEP:ASSUMES: case functions never throw; assert is active because tests build with -UNDEBUG.
-// CEP:COST: constant per case over seventeen small in-memory cases.
+// CEP:COST: constant per case over the small in-memory cases.
 // CEP:EVIDENCE: the pass lines of the run; exit zero means every case in the table ran.
 auto main() -> int {
     for (const tether::test::CheckCase& entry : kCheckCases) {

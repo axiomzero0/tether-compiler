@@ -118,11 +118,25 @@ struct AliasEntry {
     const ast::TypeExpr* target = nullptr;
 };
 
+// Snapshots capture the mutable abstract state, the identity-table sizes at
+// capture time, and the full loan identity records: a restore must shrink the
+// identity tables (slots, places by exact captured size; loans by exact
+// captured records) so walked-and-discarded branch or replay bindings
+// cannot desynchronize state-slot indices, while loans — which outlive the
+// branch scope that created them when never terminated — restore and merge
+// by record so an unterminated branch loan survives the join (observed
+// pre-fix as false use_uninitialized on parameters of a function following
+// a loop-bearing function, and as out-of-bounds state reads after
+// asymmetric branch bindings).
 struct Snapshot {
     std::vector<std::uint8_t> places{};
     std::vector<std::uint8_t> slots{};
     std::vector<std::uint8_t> loans{};
+    std::vector<Loan> loan_records{};
     bool diverged = false;
+    bool exited_via_break = false;
+    std::size_t slot_count = 0;
+    std::size_t place_count = 0;
 };
 
 struct BorrowState {
@@ -149,9 +163,9 @@ struct BorrowState {
     std::vector<std::uint32_t> loop_frames{};
     std::vector<Shape> shape_store{};
     bool diverged = false;
+    bool exited_via_break = false;
     bool capacity_reported = false;
     bool bail = false;
-    std::uint32_t quiet = 0;
     std::uint32_t walk_steps = 0;
     std::uint32_t depth = 0;
     std::int32_t pending_loan = -1;
@@ -174,7 +188,8 @@ auto places_overlap(const Place& a, const Place& b) noexcept -> bool;
 auto place_is_prefix(const Place& parent, const Place& child) noexcept -> bool;
 auto take_snapshot(BorrowState& state) noexcept -> Snapshot;
 auto restore_snapshot(BorrowState& state, const Snapshot& snap) noexcept -> void;
-auto merge_snapshots(BorrowState& state, const Snapshot& left, const Snapshot& right) noexcept -> void;
+auto merge_snapshots(BorrowState& state, const Snapshot& entry, const Snapshot& left,
+                      const Snapshot& right) noexcept -> void;
 auto loan_blocks(BorrowState& state, std::uint32_t place) noexcept -> bool;
 auto conflicting_loan(BorrowState& state, std::uint32_t place, bool exclusive) noexcept -> std::int32_t;
 auto active_child_count(BorrowState& state, std::int32_t loan_id) noexcept -> std::uint32_t;

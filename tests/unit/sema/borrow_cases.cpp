@@ -1,5 +1,5 @@
 // CEP:FILE: tests/unit/sema/borrow_cases.cpp
-// CEP:WHAT: Assert-based unit tests for the cold ownership and borrowing checker (TOBA): the seventeen named accept and reject cases of the loan, move, initialization, and destruction rules the borrow stage enforces.
+// CEP:WHAT: Assert-based unit tests for the cold ownership and borrowing checker (TOBA): the named accept and reject cases of the loan, move, initialization, and destruction rules the borrow stage enforces.
 // CEP:WHY: Every acceptance and rejection rule of TTH-004 that the borrow stage owns must be pinned by a named case; the suite is the evidence contract for the safety core of the pipeline.
 // CEP:CLASS: CC
 // CEP:STATUS: complete
@@ -9,6 +9,8 @@
 // CEP:EVIDENCE: main() prints one pass line per case and exits zero only when every assertion holds.
 
 #include "borrow_cases.hpp"
+
+#include <cassert>
 
 namespace tether::sema_test::borrow {
 
@@ -482,6 +484,309 @@ void case_uninitialized_let_read_reject() {
     };
     ast::Node* main_fn = d_fn(fx.arena, main, t_unit(fx.arena), s_block(fx.arena, statements));
     expect_borrow_reject(fx, *make_module(fx.arena, {main_fn}), core::DiagId::use_uninitialized);
+}
+
+// CEP:ID: TEST-40
+// CEP:WHAT: A loop-bearing function followed by a parameter-reading function in the same module accepts with zero diagnostics.
+// CEP:WHY: regression for the walk-state desync: the loop replay pass re-bound the body's let bindings as fresh identity records, the merged-entry restore shrank the state arrays without truncating the identity tables, and every later bind_slot returned slot ids that indexed past the state arrays, surfacing as false use_uninitialized on the following function's parameter reads; the identity-size capture in take_snapshot/restore_snapshot and the per-function state reset in visit_function keep the two sides index-consistent.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert in expect_accept aborts the binary (-UNDEBUG) before the pass line; the pre-fix compiler emitted false use_uninitialized on this exact fixture.
+// CEP:ASSUMES: the type checker accepts both functions (a while over a bool literal with a let body, and an if-else over a bool parameter).
+// CEP:COST: two type-check and borrow passes over small fixtures.
+// CEP:EVIDENCE: the zero-diagnostic assertions of expect_accept; listed in the case table.
+void case_loop_replay_param_read_accept() {
+    Fixture fx;
+    const std::uint32_t looper = user_id("looper");
+    const std::uint32_t t = user_id("t");
+    const std::uint32_t user = user_id("user");
+    const std::uint32_t p = user_id("p");
+    const std::uint32_t a = user_id("a");
+    const std::uint32_t b = user_id("b");
+    std::vector<ast::Node*> loop_body{
+        s_let(fx.arena, t, u32_type(fx.arena), e_u32(fx.arena, 5U)),
+    };
+    std::vector<ast::Node*> looper_statements{
+        s_expr_stmt(fx.arena, e_while(fx.arena, e_bool(fx.arena, true),
+                                      s_block(fx.arena, loop_body))),
+    };
+    std::vector<ast::Node*> then_body{
+        s_let(fx.arena, a, u32_type(fx.arena), e_u32(fx.arena, 1U)),
+    };
+    std::vector<ast::Node*> else_body{
+        s_let(fx.arena, b, u32_type(fx.arena), e_u32(fx.arena, 2U)),
+    };
+    std::vector<ast::Node*> user_statements{
+        s_expr_stmt(fx.arena, e_if_else(fx.arena, e_ident(fx.arena, p),
+                                        s_block(fx.arena, then_body),
+                                        s_block(fx.arena, else_body))),
+    };
+    ast::Node* looper_fn = d_fn(fx.arena, looper, t_unit(fx.arena),
+                                s_block(fx.arena, looper_statements));
+    ast::Node* user_fn = d_fn_params(fx.arena, user, t_unit(fx.arena), {{p, bool_type(fx.arena)}},
+                                     s_block(fx.arena, user_statements));
+    expect_accept(fx, *make_module(fx.arena, {looper_fn, user_fn}));
+}
+
+// CEP:ID: TEST-41
+// CEP:WHAT: An if-else whose arms bind different numbers of lets, followed by reads of post-merge bindings, accepts with zero diagnostics.
+// CEP:WHY: regression for the branch join: the old elementwise merge joined branch-local binding indices across differently-shaped arms and resized the state arrays to the larger arm's tail, desynchronizing them from the identity tables (out-of-bounds state reads on later bindings); the entry-bounded merge_snapshots and the restore-time identity truncation keep joins restricted to bindings alive at the branch entry.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert in expect_accept aborts the binary (-UNDEBUG) before the pass line; the pre-fix compiler read state out of bounds on this exact fixture.
+// CEP:ASSUMES: the type checker accepts the fixture (both arms type-check as unit blocks).
+// CEP:COST: one type-check and borrow pass over a small fixture.
+// CEP:EVIDENCE: the zero-diagnostic assertions of expect_accept; listed in the case table.
+void case_branch_asymmetric_bindings_accept() {
+    Fixture fx;
+    const std::uint32_t chooser = user_id("chooser");
+    const std::uint32_t c = user_id("c");
+    const std::uint32_t base = user_id("base");
+    const std::uint32_t x = user_id("x");
+    const std::uint32_t y = user_id("y");
+    const std::uint32_t z = user_id("z");
+    const std::uint32_t after = user_id("after");
+    const std::uint32_t last = user_id("last");
+    std::vector<ast::Node*> then_body{
+        s_let(fx.arena, x, u32_type(fx.arena), e_u32(fx.arena, 1U)),
+        s_let(fx.arena, y, u32_type(fx.arena), e_u32(fx.arena, 2U)),
+    };
+    std::vector<ast::Node*> else_body{
+        s_let(fx.arena, z, u32_type(fx.arena), e_u32(fx.arena, 3U)),
+    };
+    std::vector<ast::Node*> statements{
+        s_let(fx.arena, base, u32_type(fx.arena), e_u32(fx.arena, 9U)),
+        s_expr_stmt(fx.arena, e_if_else(fx.arena, e_ident(fx.arena, c),
+                                        s_block(fx.arena, then_body),
+                                        s_block(fx.arena, else_body))),
+        s_let(fx.arena, after, u32_type(fx.arena), e_copy(fx.arena, e_ident(fx.arena, base))),
+        s_let(fx.arena, last, u32_type(fx.arena), e_copy(fx.arena, e_ident(fx.arena, after))),
+    };
+    ast::Node* chooser_fn = d_fn_params(fx.arena, chooser, t_unit(fx.arena),
+                                        {{c, bool_type(fx.arena)}},
+                                        s_block(fx.arena, statements));
+    expect_accept(fx, *make_module(fx.arena, {chooser_fn}));
+}
+
+// CEP:ID: TEST-47
+// CEP:WHAT: A binding moved in one arm of an if and never existing on the other reports use_after_move at a later read.
+// CEP:WHY: regression pin for the join lattice: (Uninit, Moved) previously joined to MaybeUninit (a use_uninitialized diagnostic class for a value that was never owned on one path and consumed on the other); the corrected lattice joins the pair to Gone, which keeps the read rejected and reports the accurate use_after_move class while leaving no destruction obligation.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert in expect_borrow_reject aborts the binary (-UNDEBUG).
+// CEP:ASSUMES: the type checker accepts the fixture (assignment to a declared-uninit mutable binding inside one arm).
+// CEP:COST: O(source) check of a small fixture.
+// CEP:EVIDENCE: the use_after_move assert of expect_borrow_reject; listed in the case table.
+void case_uninit_moved_join_label_reject() {
+    Fixture fx;
+    const std::uint32_t main = user_id("main");
+    const std::uint32_t buffer = user_id("Buffer");
+    const std::uint32_t data = user_id("data");
+    const std::uint32_t x = user_id("x");
+    const std::uint32_t c = user_id("c");
+    const std::uint32_t d = user_id("d");
+    const std::uint32_t y = user_id("y");
+    ast::Expr* assign = e_node(fx.arena, ast::NodeKind::expr_assign);
+    assign->lhs = e_ident(fx.arena, x);
+    assign->rhs = e_struct_literal(fx.arena, buffer, {{data, e_u32(fx.arena, 1U)}});
+    std::vector<ast::Node*> branch{
+        s_expr_stmt(fx.arena, assign),
+        s_let(fx.arena, d, t_path(fx.arena, buffer),
+              e_unary(fx.arena, ast::UnaryOp::move_, e_ident(fx.arena, x))),
+    };
+    std::vector<ast::Node*> statements{
+        s_let(fx.arena, x, t_path(fx.arena, buffer), nullptr, true),
+        s_let(fx.arena, c, bool_type(fx.arena), e_bool(fx.arena, true)),
+        e_if(fx.arena, e_ident(fx.arena, c), s_block(fx.arena, branch)),
+        s_let(fx.arena, y, u32_type(fx.arena),
+              e_copy(fx.arena, e_field(fx.arena, e_ident(fx.arena, x), data))),
+    };
+    std::vector<ast::Node*> items = owned_struct_items(fx, buffer, data);
+    items.push_back(d_fn(fx.arena, main, t_unit(fx.arena), s_block(fx.arena, statements)));
+    expect_borrow_reject(fx, *make_module(fx.arena, items), core::DiagId::use_after_move);
+}
+
+// CEP:ID: TEST-42
+// CEP:WHAT: Unterminated exclusive loans opened on different targets in the two arms of an if both block borrows of their targets after the join.
+// CEP:WHY: regression pin for the loan union at flow joins: the index-adoption merge kept only one arm's beyond-entry loan records, silently dropping the other arm's loan and accepting a real conflict (a false negative in the ownership safety core); the corrected merge appends each arm's records, so both targets stay blocked.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert in expect_borrow_reject aborts the binary (-UNDEBUG).
+// CEP:ASSUMES: the type checker accepts both fixtures (borrow_mut results bound to let handles).
+// CEP:COST: O(source) checks of two small fixtures.
+// CEP:EVIDENCE: the borrow_conflict asserts of expect_borrow_reject for each target; listed in the case table.
+void case_two_arm_loans_both_block_reject() {
+    for (const bool borrow_x : {true, false}) {
+        Fixture fx;
+        const std::uint32_t main = user_id("main");
+        const std::uint32_t x = user_id("x");
+        const std::uint32_t y = user_id("y");
+        const std::uint32_t borrowed = borrow_x ? x : y;
+        const std::uint32_t c = user_id("c");
+        const std::uint32_t m = user_id("m");
+        const std::uint32_t n = user_id("n");
+        const std::uint32_t r = user_id("r");
+        std::vector<ast::Node*> then_branch{
+            s_let(fx.arena, m, mut_ref(fx.arena),
+                  e_call_named(fx.arena, builtin::kFnBorrowMut, {e_ident(fx.arena, x)})),
+        };
+        std::vector<ast::Node*> else_branch{
+            s_let(fx.arena, n, mut_ref(fx.arena),
+                  e_call_named(fx.arena, builtin::kFnBorrowMut, {e_ident(fx.arena, y)})),
+        };
+        std::vector<ast::Node*> statements{
+            s_let(fx.arena, x, u32_type(fx.arena), e_u32(fx.arena, 1U), true),
+            s_let(fx.arena, y, u32_type(fx.arena), e_u32(fx.arena, 2U), true),
+            s_let(fx.arena, c, bool_type(fx.arena), e_bool(fx.arena, true)),
+            e_if_else(fx.arena, e_ident(fx.arena, c), s_block(fx.arena, then_branch),
+                      s_block(fx.arena, else_branch)),
+            s_let(fx.arena, r, shared_ref(fx.arena),
+                  e_call_named(fx.arena, builtin::kFnBorrow, {e_ident(fx.arena, borrowed)})),
+        };
+        expect_borrow_reject(fx, *make_module(fx.arena, {d_fn(fx.arena, main, t_unit(fx.arena),
+                                                             s_block(fx.arena, statements))}),
+                             core::DiagId::borrow_conflict);
+    }
+}
+
+// CEP:ID: TEST-43
+// CEP:WHAT: An exclusive loan terminated by end_borrow on only one live path still blocks later borrows of the target.
+// CEP:WHY: regression pin for the loan join lattice: join_loan(Ended, Active) previously returned Ended, which does not block, so a conditionally terminated exclusive loan unblocked the target and the checker accepted a real conflict; the corrected lattice keeps the pair at Maybe.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert in expect_borrow_reject aborts the binary (-UNDEBUG).
+// CEP:ASSUMES: the type checker accepts the fixture (a borrow_mut handle ended inside one arm).
+// CEP:COST: O(source) check of a small fixture.
+// CEP:EVIDENCE: the borrow_conflict assert of expect_borrow_reject; listed in the case table.
+void case_conditional_end_borrow_blocks_reject() {
+    Fixture fx;
+    const std::uint32_t main = user_id("main");
+    const std::uint32_t x = user_id("x");
+    const std::uint32_t c = user_id("c");
+    const std::uint32_t m = user_id("m");
+    const std::uint32_t r = user_id("r");
+    std::vector<ast::Node*> branch{
+        s_expr_stmt(fx.arena, e_call_named(fx.arena, builtin::kFnEndBorrow, {e_ident(fx.arena, m)})),
+    };
+    std::vector<ast::Node*> statements{
+        s_let(fx.arena, x, u32_type(fx.arena), e_u32(fx.arena, 1U), true),
+        s_let(fx.arena, c, bool_type(fx.arena), e_bool(fx.arena, true)),
+        s_let(fx.arena, m, mut_ref(fx.arena),
+              e_call_named(fx.arena, builtin::kFnBorrowMut, {e_ident(fx.arena, x)})),
+        e_if(fx.arena, e_ident(fx.arena, c), s_block(fx.arena, branch)),
+        s_let(fx.arena, r, shared_ref(fx.arena),
+              e_call_named(fx.arena, builtin::kFnBorrow, {e_ident(fx.arena, x)})),
+    };
+    expect_borrow_reject(fx, *make_module(fx.arena, {d_fn(fx.arena, main, t_unit(fx.arena),
+                                                          s_block(fx.arena, statements))}),
+                         core::DiagId::borrow_conflict);
+}
+
+// CEP:ID: TEST-44
+// CEP:WHAT: A loop body that moves a binding and returns does not poison the binding for code after the loop.
+// CEP:WHY: regression pin for the loop back edge: the walk previously merged the diverged body exit into the loop head unconditionally, so a return-in-body made the moved binding MaybeMoved at the loop exit and the checker rejected a legal post-loop read; the return-diverged body never reaches the head and contributes nothing.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert in expect_accept aborts the binary (-UNDEBUG).
+// CEP:ASSUMES: the type checker accepts the fixture (a move-let and a bare return inside the loop body).
+// CEP:COST: O(source) check of a small fixture.
+// CEP:EVIDENCE: the zero-diagnostic assertions of expect_accept; listed in the case table.
+void case_loop_return_no_poison_accept() {
+    Fixture fx;
+    const std::uint32_t main = user_id("main");
+    const std::uint32_t buffer = user_id("Buffer");
+    const std::uint32_t data = user_id("data");
+    const std::uint32_t b = user_id("b");
+    const std::uint32_t c = user_id("c");
+    const std::uint32_t d = user_id("d");
+    const std::uint32_t y = user_id("y");
+    std::vector<ast::Node*> loop_body{
+        s_let(fx.arena, d, t_path(fx.arena, buffer),
+              e_unary(fx.arena, ast::UnaryOp::move_, e_ident(fx.arena, b))),
+        s_expr_stmt(fx.arena, e_drop(fx.arena, e_ident(fx.arena, d))),
+        s_expr_stmt(fx.arena, e_node(fx.arena, ast::NodeKind::expr_return)),
+    };
+    std::vector<ast::Node*> statements{
+        s_let(fx.arena, b, t_path(fx.arena, buffer),
+              e_struct_literal(fx.arena, buffer, {{data, e_u32(fx.arena, 1U)}})),
+        s_let(fx.arena, c, bool_type(fx.arena), e_bool(fx.arena, true)),
+        s_expr_stmt(fx.arena, e_while(fx.arena, e_ident(fx.arena, c),
+                                      s_block(fx.arena, loop_body))),
+        s_let(fx.arena, y, u32_type(fx.arena),
+              e_copy(fx.arena, e_field(fx.arena, e_ident(fx.arena, b), data))),
+        s_expr_stmt(fx.arena, e_drop(fx.arena, e_ident(fx.arena, b))),
+    };
+    std::vector<ast::Node*> items = owned_struct_items(fx, buffer, data);
+    items.push_back(d_fn(fx.arena, main, t_unit(fx.arena), s_block(fx.arena, statements)));
+    expect_accept(fx, *make_module(fx.arena, items));
+}
+
+// CEP:ID: TEST-45
+// CEP:WHAT: An unterminated loan opened on an arm-local binding reports only the owner's legitimate missing_destruction after the join, with no false borrow_conflict on a later unrelated borrow.
+// CEP:WHY: regression pin for the arm-local-owner drop rule: the loan outlives its arm but its target place is dead at the join; an unterminated active loan on an arm-local binding cannot be legally exited (the owner's destruction is blocked by the very loan), so the program legitimately reports missing_destruction for the abandoned owner — and the previous merge additionally left the loan record pointing at a stale place id, so the next interned root collided with it and a fresh borrow of an unrelated binding reported a false borrow_conflict on top; the corrected merge drops records whose target place id is at or above the entry place count, so this case pins both the legitimate finding and the absence of the false one.
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert in expect_borrow_reject or the explicit borrow_conflict assertion aborts the binary (-UNDEBUG).
+// CEP:ASSUMES: the type checker accepts the fixture (a borrow_mut of an arm-local owned binding).
+// CEP:COST: O(source) check of a small fixture.
+// CEP:EVIDENCE: the missing_destruction assert of expect_borrow_reject plus the no-borrow_conflict sink assertion; listed in the case table.
+void case_arm_local_loan_owner_dropped_reject() {
+    Fixture fx;
+    const std::uint32_t main = user_id("main");
+    const std::uint32_t buffer = user_id("Buffer");
+    const std::uint32_t data = user_id("data");
+    const std::uint32_t x = user_id("x");
+    const std::uint32_t c = user_id("c");
+    const std::uint32_t v = user_id("v");
+    const std::uint32_t m = user_id("m");
+    const std::uint32_t r = user_id("r");
+    std::vector<ast::Node*> branch{
+        s_let(fx.arena, v, t_path(fx.arena, buffer),
+              e_struct_literal(fx.arena, buffer, {{data, e_u32(fx.arena, 1U)}})),
+        s_let(fx.arena, m, mut_ref_of(fx.arena, t_path(fx.arena, buffer)),
+              e_call_named(fx.arena, builtin::kFnBorrowMut, {e_ident(fx.arena, v)})),
+    };
+    std::vector<ast::Node*> statements{
+        s_let(fx.arena, x, u32_type(fx.arena), e_u32(fx.arena, 7U), true),
+        s_let(fx.arena, c, bool_type(fx.arena), e_bool(fx.arena, true)),
+        e_if(fx.arena, e_ident(fx.arena, c), s_block(fx.arena, branch)),
+        s_let(fx.arena, r, shared_ref(fx.arena),
+              e_call_named(fx.arena, builtin::kFnBorrow, {e_ident(fx.arena, x)})),
+    };
+    std::vector<ast::Node*> items = owned_struct_items(fx, buffer, data);
+    items.push_back(d_fn(fx.arena, main, t_unit(fx.arena), s_block(fx.arena, statements)));
+    expect_borrow_reject(fx, *make_module(fx.arena, items), core::DiagId::missing_destruction);
+    // The stale-record fix: the dropped arm-local loan must not produce a
+    // false borrow_conflict on the post-join borrow of the unrelated x.
+    assert(!fx.seen(core::DiagId::borrow_conflict));
+}
+
+// CEP:ID: TEST-46
+// CEP:WHAT: A non-Copy binding initialized on only one path of an if and never consumed escapes its destruction obligation today.
+// CEP:WHY: limitation pin, sibling of case_conditional_destruction_boundary: the (Uninit, Init) join is MaybeUninit and discharge_scope enforces obligations only for Init and MaybeMoved states, so the initialized path's undischarged ownership is not reported; the conditional-destruction and conditional-initialization escapes are the documented "straight-line enforcement only" limitation of the 0.2 checker, and this case pins the escape explicitly so the limitation is visible in the suite until the obligation-carrying lattice redesign lands (recorded in the round record).
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed assert in expect_accept aborts the binary (-UNDEBUG).
+// CEP:ASSUMES: the type checker accepts the fixture (an assignment to a declared-uninit mutable binding inside one arm).
+// CEP:COST: O(source) check of a small fixture.
+// CEP:EVIDENCE: the zero-diagnostic assertions of expect_accept; listed in the case table.
+void case_conditional_init_destruction_limitation_accept() {
+    Fixture fx;
+    const std::uint32_t main = user_id("main");
+    const std::uint32_t buffer = user_id("Buffer");
+    const std::uint32_t data = user_id("data");
+    const std::uint32_t b = user_id("b");
+    const std::uint32_t c = user_id("c");
+    ast::Expr* assign = e_node(fx.arena, ast::NodeKind::expr_assign);
+    assign->lhs = e_ident(fx.arena, b);
+    assign->rhs = e_struct_literal(fx.arena, buffer, {{data, e_u32(fx.arena, 1U)}});
+    std::vector<ast::Node*> branch{
+        s_expr_stmt(fx.arena, assign),
+    };
+    std::vector<ast::Node*> statements{
+        s_let(fx.arena, c, bool_type(fx.arena), e_bool(fx.arena, true)),
+        s_let(fx.arena, b, t_path(fx.arena, buffer), nullptr, true),
+        e_if(fx.arena, e_ident(fx.arena, c), s_block(fx.arena, branch)),
+    };
+    // The one-path initialization alone is accepted today: the merged
+    // MaybeUninit state does not raise a missing-destruction finding
+    // (straight-line enforcement only; see the caseConditional boundary
+    // sibling above and the round record).
+    std::vector<ast::Node*> items = owned_struct_items(fx, buffer, data);
+    items.push_back(d_fn(fx.arena, main, t_unit(fx.arena), s_block(fx.arena, statements)));
+    expect_accept(fx, *make_module(fx.arena, items));
 }
 
 } // namespace tether::sema_test::borrow

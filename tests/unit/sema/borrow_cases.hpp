@@ -96,6 +96,16 @@ auto e_unary(core::BumpArena& arena, ast::UnaryOp op, ast::Expr* operand) -> ast
 auto e_copy(core::BumpArena& arena, ast::Expr* operand) -> ast::Expr*;
 auto e_drop(core::BumpArena& arena, ast::Expr* operand) -> ast::Expr*;
 auto e_if(core::BumpArena& arena, ast::Expr* condition, ast::Block* then_body) -> ast::Expr*;
+// Regression builders for the walk-state desync cases: while loops, if-else
+// forms, and functions with parameters (the parser mirrors these shapes:
+// lhs=condition, body=block, rhs=else expr_block for if; lhs=condition,
+// body=block for while).
+auto e_while(core::BumpArena& arena, ast::Expr* condition, ast::Block* body) -> ast::Expr*;
+auto e_if_else(core::BumpArena& arena, ast::Expr* condition, ast::Block* then_body,
+               ast::Block* else_body) -> ast::Expr*;
+auto d_fn_params(core::BumpArena& arena, std::uint32_t name_id, ast::TypeExpr* return_type,
+                 const std::vector<std::pair<std::uint32_t, ast::TypeExpr*>>& params,
+                 ast::Block* body) -> ast::Node*;
 auto e_struct_literal(core::BumpArena& arena, std::uint32_t struct_id,
                       const std::vector<std::pair<std::uint32_t, ast::Expr*>>& fields)
     -> ast::Expr*;
@@ -122,6 +132,7 @@ auto bool_type(core::BumpArena& arena) -> ast::TypeExpr*;
 auto e_u32(core::BumpArena& arena, std::uint64_t value) -> ast::Expr*;
 auto shared_ref(core::BumpArena& arena) -> ast::TypeExpr*;
 auto mut_ref(core::BumpArena& arena) -> ast::TypeExpr*;
+auto mut_ref_of(core::BumpArena& arena, ast::TypeExpr* element) -> ast::TypeExpr*;
 auto owned_struct_items(Fixture& fixture, std::uint32_t struct_id, std::uint32_t field_id)
     -> std::vector<ast::Node*>;
 
@@ -152,5 +163,13 @@ void case_reborrow_chain_accept();
 void case_shadowing_reject();
 void case_unused_owned_value_reject();
 void case_uninitialized_let_read_reject();
+void case_loop_replay_param_read_accept();
+void case_branch_asymmetric_bindings_accept();
+void case_uninit_moved_join_label_reject();
+void case_two_arm_loans_both_block_reject();
+void case_conditional_end_borrow_blocks_reject();
+void case_loop_return_no_poison_accept();
+void case_arm_local_loan_owner_dropped_reject();
+void case_conditional_init_destruction_limitation_accept();
 
 } // namespace tether::sema_test::borrow
