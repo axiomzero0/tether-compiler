@@ -225,10 +225,90 @@ struct ArithPlan {
 // CEP:COST: one instruction, one branch, and on first use one shared panic block per reason.
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp overflow-branch cases.
 // CEP:ID: TIR-135
+constexpr std::uint64_t k_bits_per_byte_width = 8U;
+constexpr std::uint64_t k_short_width = 16U;
+constexpr std::uint64_t k_int_width = 32U;
+constexpr std::uint64_t k_long_width = 64U;
+
+// CEP:WHAT: Returns the bit width of an integer TIR type kind for the shift-excess bound.
+// CEP:WHY: The checked shift protocol compares the shift amount against the operand width, and the width is the single source of that truth (tir.hpp checked arithmetic).
+// CEP:STATUS: complete
+// CEP:FAILURE: non-integer kinds return 0, which the caller turns into a constant the typechecker already rejected.
+// CEP:ASSUMES: the kind came from a checked shift operand type.
+// CEP:COST: O(1).
+// CEP:EVIDENCE: the shift-excess sites of every checked shift program.
+// CEP:ID: TIR-190
+constexpr std::uint64_t integer_bit_width(sema::TypeKind kind) noexcept {
+    switch (kind) {
+    case sema::TypeKind::i8:
+    case sema::TypeKind::u8:
+    case sema::TypeKind::char_:
+        return k_bits_per_byte_width;
+    case sema::TypeKind::i16:
+    case sema::TypeKind::u16:
+        return k_short_width;
+    case sema::TypeKind::i32:
+    case sema::TypeKind::u32:
+        return k_int_width;
+    case sema::TypeKind::i64:
+    case sema::TypeKind::u64:
+    case sema::TypeKind::isize:
+    case sema::TypeKind::usize:
+        return k_long_width;
+    default:
+        return 0U;
+    }
+}
+
+// CEP:ID: TIR-191
+// CEP:WHAT: Emits one checked arithmetic site: the trapping opcodes (div, rem, shl, shr) compute their trap flag, branch to the panic edge, and lower the bare arithmetic in the ok block, while the intrinsic opcodes (add, sub, mul) emit the single overflowing instruction with its aux flag and branch after it.
+// CEP:WHY: The trap-first order keeps a trapping operand (a zero divisor, an excess shift amount) from executing before its panic edge — the hardware would fault with SIGFPE first — and the intrinsic opcodes cannot trap before their combined result-and-flag instruction, so one shared site shape serves both families (TTH-003 checked arithmetic, tir.hpp protocol).
+// CEP:STATUS: complete
+// CEP:FAILURE: arena failure or an unmaterializable flag returns the null value; callers emit lower_unsupported_construct.
+// CEP:ASSUMES: operands and the result type came from the checked operands; panic reasons are the stable k_panic_* encoding.
+// CEP:COST: one to three instructions plus the branch.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp checked-site cases; the div_rem_shift_checked_compiles execution row; 9000 execution rows of the fuzzer corpus.
 [[nodiscard]] auto TirBuilder::FunctionState::emit_checked_site(TirOpcode opcode, TirValue lhs,
                                                                 TirValue rhs, TirType type,
                                                                 std::uint64_t reason) noexcept
     -> TirValue {
+    // Trap-first protocol for the trapping opcodes: compute the trap flag,
+    // branch to the panic edge, and lower the arithmetic in the ok block.
+    // Emitting the division (or the shift) before its trap branch lets the
+    // hardware execute it first — a zero divisor faults with SIGFPE before
+    // the panic edge can fire, and a constant divisor only survived because
+    // constant folding removed the division entirely.
+    if (opcode == TirOpcode::checked_div || opcode == TirOpcode::checked_rem
+        || opcode == TirOpcode::checked_shl || opcode == TirOpcode::checked_shr) {
+        TirValue flag{};
+        if (opcode == TirOpcode::checked_div || opcode == TirOpcode::checked_rem) {
+            const TirValue zero = emit_const_int(0U, type);
+            flag = emit_binary(TirOpcode::cmp_eq, rhs, zero, bool_type());
+        } else {
+            const std::uint64_t width = integer_bit_width(type.kind);
+            const TirValue limit = emit_const_int(width, type);
+            flag = emit_binary(TirOpcode::cmp_ge, rhs, limit, bool_type());
+        }
+        if (flag.id == 0U) {
+            return TirValue{};
+        }
+        const std::uint32_t panic_block = panic_block_for(reason);
+        const std::uint32_t ok_block = new_block();
+        emit_cond_branch(flag, panic_block, ok_block);
+        switch_to(ok_block);
+        TirInstruction* plain = make_instr();
+        if (plain == nullptr) {
+            return TirValue{};
+        }
+        plain->opcode = opcode;
+        plain->result = fresh_value(type);
+        plain->lhs = lhs;
+        plain->rhs = rhs;
+        // aux stays 0: the trap flag already branched, so emission lowers
+        // the bare arithmetic with no second flag.
+        append(plain);
+        return plain->result;
+    }
     TirInstruction* instruction = make_instr();
     if (instruction == nullptr) {
         return TirValue{};
@@ -245,6 +325,8 @@ struct ArithPlan {
     switch_to(ok_block);
     return instruction->result;
 }
+
+
 
 // CEP:WHAT: Lowers one arithmetic operator site through its plan, branching on the trap flag when the plan is checked.
 // CEP:WHY: Binary and compound assignment share one operator plan so `a += b` keeps the exact panic shape of `a = a + b`.
@@ -468,12 +550,21 @@ struct ArithPlan {
             binding->type.kind != sema::TypeKind::struct_) {
             return lower_unsupported(expr);
         }
+        std::uint32_t field_index = 0U;
         const std::int64_t offset =
-            struct_field_offset(structs, binding->type.name_id, expr.lhs->name_id, nullptr);
+            struct_field_offset(structs, binding->type.name_id, expr.lhs->name_id, &field_index);
         if (offset < 0) {
             return lower_unsupported(expr);
         }
-        return lower_assign_into(binding->value, binding->type,
+        const StructEntry* entry = find_struct(structs, binding->type.name_id);
+        if (entry == nullptr) {
+            return lower_unsupported(expr);
+        }
+        // The FIELD type is the assignment target: field zero sits at offset
+        // zero, so passing the struct type with the offset would leave the
+        // target unrefined for the first field and the whole-struct copy
+        // branch would fire on a scalar store.
+        return lower_assign_into(binding->value, entry->field_types[field_index],
                                  static_cast<std::uint64_t>(offset), expr);
     }
     if (expr.lhs->kind == ast::NodeKind::expr_unary &&
@@ -505,31 +596,27 @@ struct ArithPlan {
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp assignment cases.
 // CEP:ID: TIR-147
 [[nodiscard]] auto TirBuilder::FunctionState::lower_assign_into(TirValue cell,
-                                                                const TirType& struct_type,
+                                                                const TirType& target_type,
                                                                 std::uint64_t offset,
                                                                 const ast::Expr& expr) noexcept
     -> ExprResult {
-    TirType target_type = struct_type;
-    if (offset != 0) {
-        const StructEntry* entry = find_struct(structs, struct_type.name_id);
-        if (entry != nullptr) {
-            std::uint32_t index = 0;
-            for (std::size_t item = 0; item < entry->field_offsets.size(); ++item) {
-                if (entry->field_offsets[item] == offset) {
-                    index = static_cast<std::uint32_t>(item);
-                    break;
-                }
-            }
-            target_type = entry->field_types[index];
-        }
-    }
     const auto op = static_cast<ast::AssignOp>(expr.assign_op);
     ExprResult result{};
     result.type.kind = sema::TypeKind::unit;
     if (op == ast::AssignOp::plain) {
         const ExprResult rhs = lower_expr_at(*expr.rhs, target_type);
         if (!rhs.is_void && rhs.value.id != 0) {
-            emit_store(cell, rhs.value, offset, 0);
+            if (target_type.kind == sema::TypeKind::struct_) {
+                // Struct-typed results are cells: copy the contents through
+                // one aggregate load plus one store instead of storing the
+                // RHS cell's address as the target's field bits.
+                const TirValue contents = emit_load(rhs.value, target_type, 0);
+                if (contents.id != 0U) {
+                    emit_store(cell, contents, offset, 0);
+                }
+            } else {
+                emit_store(cell, rhs.value, offset, 0);
+            }
         }
         return result;
     }

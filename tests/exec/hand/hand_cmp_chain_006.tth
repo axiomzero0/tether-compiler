@@ -1,0 +1,31 @@
+// name: hand_cmp_chain_006
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "0\n1\n0\n1\n0\n1\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+
+fn main() -> u32 effects { panic } {
+    let a: u32 = 11_u32;
+    let b: u32 = 9_u32;
+    if (a < b) { print_line(1_u32); } else { print_line(0_u32); }
+    if (a > b) { print_line(1_u32); } else { print_line(0_u32); }
+    if (a <= b) { print_line(1_u32); } else { print_line(0_u32); }
+    if (a >= b) { print_line(1_u32); } else { print_line(0_u32); }
+    if (a == b) { print_line(1_u32); } else { print_line(0_u32); }
+    if (a != b) { print_line(1_u32); } else { print_line(0_u32); }
+    return 0_u32;
+}

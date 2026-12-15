@@ -310,7 +310,21 @@ auto walk_if(BorrowState& state, const ast::Expr& expr) noexcept -> void {
         }
     }
     const Snapshot else_exit = take_snapshot(state);
-    merge_snapshots(state, then_exit, else_exit);
+    // A diverged branch never reaches the join: its exits were already
+    // accounted by its own return/break/continue, so only the live branch
+    // constrains the state after the if. Merging both sides regardless
+    // poisoned joins after early-return arms — `if (c) { return n; }` moved
+    // the binding and the code after the if flagged a false use-after-move.
+    if (then_exit.diverged && !else_exit.diverged) {
+        restore_snapshot(state, else_exit);
+    } else if (!then_exit.diverged && else_exit.diverged) {
+        restore_snapshot(state, then_exit);
+    } else if (then_exit.diverged && else_exit.diverged) {
+        restore_snapshot(state, then_exit);
+        state.diverged = true;
+    } else {
+        merge_snapshots(state, then_exit, else_exit);
+    }
 }
 
 // CEP:WHAT: Walks while, loop, and for forms with a fixed-point body pass.
@@ -400,12 +414,19 @@ auto walk_block(BorrowState& state, const ast::Block& block) noexcept -> void {
     state.frames.emplace_back();
     const std::size_t frame_index = state.frames.empty() ? 0U : state.frames.size() - 1U;
     for (std::uint32_t index = 0; index < block.statement_count; index += 1U) {
+        if (state.diverged) {
+            // Statements after a return/break/continue are unreachable:
+            // walking them would apply their reads to a state whose
+            // ownership already left on the diverged edge and invent
+            // false use-after-move diagnostics.
+            break;
+        }
         const ast::Node* statement = block.statements != nullptr ? block.statements[index] : nullptr;
         if (statement != nullptr) {
             walk_stmt(state, *statement);
         }
     }
-    if (block.tail_expr != nullptr) {
+    if (block.tail_expr != nullptr && !state.diverged) {
         walk_expr(state, *block.tail_expr, kModeRead);
     }
     discharge_scope(state, frame_index);
@@ -652,6 +673,11 @@ auto BorrowChecker::visit_function(const FunctionModel& function) noexcept -> vo
         return;
     }
     state->frames.emplace_back();
+    // Divergence is a per-function property: the previous function's final
+    // return left state->diverged set, and the block walker treats a
+    // diverged state as unreachable, so an uncleared flag would skip this
+    // function's whole body and every owned slot would fail discharge.
+    state->diverged = false;
     // Parameters bind as initialized, mutable-consented slots of their declared shape.
     const ast::FnDecl* decl = function.decl;
     for (std::uint32_t index = 0; decl != nullptr && index < decl->param_count; index += 1U) {

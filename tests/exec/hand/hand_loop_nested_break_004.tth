@@ -1,0 +1,35 @@
+// name: hand_loop_nested_break_004
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "4\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+
+fn main() -> u32 effects { panic } {
+    let mut i: u32 = 0_u32;
+    let mut hits: u32 = 0_u32;
+    while (i < 2_u32) {
+        let mut j: u32 = 0_u32;
+        loop {
+            j = j + 1_u32;
+            if (j > 2_u32) { break; }
+            hits = hits + 1_u32;
+        }
+        i = i + 1_u32;
+    }
+    print_line(hits);
+    return 0_u32;
+}

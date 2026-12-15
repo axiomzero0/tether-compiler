@@ -1,0 +1,3 @@
+// name: fuzz_robust_01248
+// mode: robust
+extern fn 

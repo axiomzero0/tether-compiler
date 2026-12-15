@@ -1,0 +1,9 @@
+// name: hand_neg_owned_no_terminal_000
+// mode: compile-fail
+// expect-diag: terminal action
+struct S { v: u32 }
+
+fn main() -> u32 effects { panic } {
+    let s: S = S { v: 1_u32 };
+    return s.v;
+}

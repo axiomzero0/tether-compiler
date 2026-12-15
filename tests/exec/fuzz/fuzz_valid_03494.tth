@@ -1,0 +1,31 @@
+// name: fuzz_valid_03494
+// mode: run
+// expect-exit: 103
+// expect-stdout-json: "0\n108\n"
+// expect-stderr-json: "panic 3\n"
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+fn main() -> u32 effects { panic } {
+    let mut v1: u32 = 0_u32;
+    print_line(v1);
+    v1 = 100_u32 >> v1;
+    for i in 0_u32..=7_u32 {
+        v1 = v1 + 1_u32;
+    }
+    print_line(v1);
+    let mut v2: u32 = v1;
+    v2 = 1000_u32 >> v1;
+    return 0_u32;
+}

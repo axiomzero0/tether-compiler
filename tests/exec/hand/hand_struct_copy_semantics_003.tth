@@ -1,0 +1,30 @@
+// name: hand_struct_copy_semantics_003
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "7\n15\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+#[copy]
+struct P { x: u32, y: u32 }
+
+fn main() -> u32 effects { panic } {
+    let p1: P = P { x: 7_u32, y: 1_u32 };
+    let mut p2: P = p1;
+    p2.x = p2.x + 8_u32;
+    print_line(p1.x);
+    print_line(p2.x);
+    return 0_u32;
+}

@@ -1,0 +1,3 @@
+// name: fuzz_robust_00845
+// mode: robust
+extern fn tty_wri

@@ -1,0 +1,58 @@
+// name: fuzz_valid_06374
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "47\n47\n41591\n3\n3\n3\n3\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+fn main() -> u32 effects { panic } {
+    let mut v1: u32 = 0_u32;
+    v1 = 10_u32 * v1;
+    let mut v2: u32 = v1;
+    v1 = 47_u32;
+    while (v1 < 16_u32) {
+        v2 = v2 * 3_u32;
+        v1 = v1 + 2_u32;
+    }
+    let mut v3: u32 = 3_u32;
+    if (v2 != v2) {
+    } else {
+        print_line(v1);
+        print_line(v1);
+    }
+    let mut v4: u32 = v3;
+    v1 = 41561_u32 + v3;
+    for i in 0_u32..9_u32 {
+        v1 = v1 + 3_u32;
+    }
+    let mut v5: u32 = v3;
+    print_line(v1);
+    v2 = v1 - 5_u32;
+    let mut v6: u32 = v2;
+    if (8030_u32 != v1) {
+        print_line(v4);
+        print_line(v5);
+    } else {
+        print_line(v4);
+    }
+    let mut v7: u32 = v3;
+    if (v4 >= 7_u32) {
+        print_line(v2);
+    } else {
+        print_line(v4);
+        print_line(v3);
+    }
+    return 0_u32;
+}

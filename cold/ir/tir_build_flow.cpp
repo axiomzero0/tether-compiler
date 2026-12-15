@@ -336,7 +336,30 @@ auto TirBuilder::FunctionState::lower_var_decl(const ast::VarDecl& var) noexcept
     Binding binding{};
     binding.name_id = var.name_id;
     binding.type = declared;
-    if (var.is_mut) {
+    if (declared.kind == sema::TypeKind::struct_) {
+        // Struct-typed bindings are cell-backed places under the aggregate
+        // value protocol. A struct-literal initializer already allocated its
+        // cell, so the binding adopts it — an alloca plus store here would
+        // wrap the cell's ADDRESS as the aggregate's field bits and every
+        // later field access would read pointer garbage. Any other
+        // whole-binding initializer is a cell reference, copied through one
+        // aggregate load plus one store so the binding owns fresh storage.
+        binding.direct = false;
+        const bool literal_init = var.initializer != nullptr
+            && var.initializer->kind == ast::NodeKind::expr_struct
+            && !initializer.is_void && initializer.value.id != 0U;
+        if (literal_init) {
+            binding.value = initializer.value;
+        } else {
+            binding.value = emit_alloca(declared, 0);
+            if (!initializer.is_void && initializer.value.id != 0U) {
+                const TirValue contents = emit_load(initializer.value, declared, 0);
+                if (contents.id != 0U) {
+                    emit_store(binding.value, contents, 0, 0);
+                }
+            }
+        }
+    } else if (var.is_mut) {
         binding.direct = false;
         binding.value = emit_alloca(declared, 0);
         if (!initializer.is_void && initializer.value.id != 0U) {

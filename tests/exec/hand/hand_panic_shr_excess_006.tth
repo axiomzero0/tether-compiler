@@ -1,0 +1,25 @@
+// name: hand_panic_shr_excess_006
+// mode: run
+// expect-exit: 103
+// expect-stdout-json: "11\n"
+// expect-stderr-json: "panic 3\n"
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+
+fn main() -> u32 effects { panic } {
+    print_line(11_u32);
+    print_line(1024_u32 >> 39_u32);
+    return 0_u32;
+}

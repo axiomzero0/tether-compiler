@@ -119,8 +119,8 @@ void case_wrapping_add_plain_site() {
 }
 
 // CEP:ID: TEST-4
-// CEP:WHAT: Division lowers to checked_div whose aux flag is the divisor-zero trap, branching into the panic block with reason 2.
-// CEP:WHY: Division traps on a zero divisor via the aux-flag protocol with its own panic reason.
+// CEP:WHAT: Division lowers trap-first: a cmp against zero branches into the panic block with reason 2 before checked_div (which carries no aux) lowers in the ok block.
+// CEP:WHY: A zero divisor must never execute — emitting the division before its trap branch faults with SIGFPE at the hardware level before the panic edge can fire, so the flag and branch precede the arithmetic.
 // CEP:STATUS: complete
 // CEP:FAILURE: a failed assert aborts the binary before the case's pass line prints.
 // CEP:ASSUMES: k_panic_divide_by_zero is the stable reason encoding for the divide trap.
@@ -133,13 +133,17 @@ void case_checked_div_zero_site() {
     const ir::TirModule& module = pipeline.build();
     const ir::TirFunction& function = function_at(module, 0U);
 
+    // Trap-first protocol: the divisor-zero flag is a plain cmp_eq whose
+    // result the branch consumes; the division follows in the ok block
+    // with aux 0 (the flag already branched).
+    const ir::TirInstruction* zero_test = find_instruction(function, ir::TirOpcode::cmp_eq);
+    assert(zero_test != nullptr);
     const ir::TirInstruction* site = find_instruction(function, ir::TirOpcode::checked_div);
     assert(site != nullptr);
-    assert(site->aux.id != 0U);
-    assert(site->aux.type.kind == sema::TypeKind::bool_);
+    assert(site->aux.id == 0U);
 
     const ir::TirInstruction& branch = *find_instruction(function, ir::TirOpcode::cond_branch);
-    assert(branch.lhs.id == site->aux.id);
+    assert(branch.lhs.id == zero_test->result.id);
     const ir::TirInstruction& reason = instruction_at(function, branch.target_block, 0U);
     assert(reason.opcode == ir::TirOpcode::const_int);
     assert(reason.const_bits == ir::k_panic_divide_by_zero);

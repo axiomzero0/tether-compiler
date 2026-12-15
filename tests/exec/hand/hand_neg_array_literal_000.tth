@@ -1,0 +1,7 @@
+// name: hand_neg_array_literal_000
+// mode: compile-fail
+// expect-diag: unsized
+fn main() -> u32 effects { panic } {
+    let a: [u32] = [1_u32, 2_u32, 3_u32];
+    return 0_u32;
+}

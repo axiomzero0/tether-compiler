@@ -1,0 +1,8 @@
+// name: hand_neg_shadowing_000
+// mode: compile-fail
+// expect-diag: shadows
+fn main() -> u32 effects { panic } {
+    let x: u32 = 5_u32;
+    if (x > 1_u32) { let x: u32 = 2_u32; }
+    return x;
+}

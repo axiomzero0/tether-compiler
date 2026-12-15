@@ -1,6 +1,6 @@
 # TEST-4
 
-Division lowers to checked_div whose aux flag is the divisor-zero trap, branching into the panic block with reason 2.
+Division lowers trap-first: a cmp against zero branches into the panic block with reason 2 before checked_div (which carries no aux) lowers in the ok block.
 
 Source: `tests/unit/ir/tir_cases.cpp`. Domain: `TEST`.
 Curated: no — this page is derived mechanically from the source contract
@@ -8,9 +8,9 @@ Curated: no — this page is derived mechanically from the source contract
 
 ## Tier 1: Beginner
 
-Division lowers to checked_div whose aux flag is the divisor-zero trap, branching into the panic block with reason 2.
+Division lowers trap-first: a cmp against zero branches into the panic block with reason 2 before checked_div (which carries no aux) lowers in the ok block.
 
-Division traps on a zero divisor via the aux-flag protocol with its own panic reason.
+A zero divisor must never execute — emitting the division before its trap branch faults with SIGFPE at the hardware level before the panic edge can fire, so the flag and branch precede the arithmetic.
 
 **Inputs and outputs.** The contract comes from the source comment block of
 `tests/unit/ir/tir_cases.cpp`. On failure it does the following,

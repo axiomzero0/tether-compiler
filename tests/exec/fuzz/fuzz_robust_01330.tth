@@ -1,0 +1,5 @@
+// name: fuzz_robust_01330
+// mode: robust
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects {

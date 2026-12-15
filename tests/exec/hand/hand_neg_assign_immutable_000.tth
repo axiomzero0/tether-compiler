@@ -1,0 +1,8 @@
+// name: hand_neg_assign_immutable_000
+// mode: compile-fail
+// expect-diag: not declared mut
+fn main() -> u32 effects { panic } {
+    let x: u32 = 5_u32;
+    x = 6_u32;
+    return x;
+}

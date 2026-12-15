@@ -1,0 +1,3 @@
+// name: fuzz_robust_01474
+// mode: robust
+extern fn tty_write_char(c: u32) -> u32 effects { pani

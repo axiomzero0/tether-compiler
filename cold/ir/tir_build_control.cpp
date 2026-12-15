@@ -312,21 +312,25 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
     // after the body, the continue edge lands here from inside the body, and
     // the wrapping increment runs exactly once per iteration on both paths.
     switch_to(latch_block);
+    if (inclusive) {
+        // The body just ran with `current`: when it ran the end value, the
+        // inclusive range is complete, so exit here BEFORE the advancing
+        // increment. Testing the advanced counter instead (next == end)
+        // exits one iteration early — the body never runs i == end — and
+        // an end value at the type maximum still cannot wrap around and
+        // restart the range, because the wrap only happens on the path
+        // after this exit already fired.
+        const TirValue done = emit_binary(TirOpcode::cmp_eq, current,
+                                          end_result.value, bool_type());
+        const std::uint32_t advance_block = new_block();
+        emit_cond_branch(done, merge_block, advance_block);
+        switch_to(advance_block);
+    }
     const TirValue next = emit_binary(TirOpcode::wrapping_add, current,
                                       emit_const_int(1U, end_result.type),
                                       end_result.type);
     emit_store(counter_cell, next, 0, 0);
-    if (inclusive) {
-        // An inclusive range covering the type maximum must exit when the
-        // advanced counter equals the end value (cmp_eq) before the wrapping
-        // increment can restart the range; `next` holds the post-increment
-        // counter, so the test runs in the latch, after the advance.
-        const TirValue exit_test = emit_binary(TirOpcode::cmp_eq, next,
-                                               end_result.value, bool_type());
-        emit_cond_branch(exit_test, merge_block, header_block);
-    } else {
-        emit_br(header_block);
-    }
+    emit_br(header_block);
     switch_to(merge_block);
     if (has_cell) {
         ExprResult result = load_join_value(cell, true, cell_type);

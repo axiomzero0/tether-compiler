@@ -1,0 +1,7 @@
+// name: hand_neg_tuple_literal_000
+// mode: compile-fail
+// expect-diag: tuple
+fn main() -> u32 effects { panic } {
+    let t: (u32, u32) = (1_u32, 2_u32);
+    return 0_u32;
+}

@@ -255,6 +255,13 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     result.type = binding->type;
     if (binding->direct) {
         result.value = binding->value;
+    } else if (binding->type.kind == sema::TypeKind::struct_) {
+        // Struct-typed results are places (cells) in the TIR value protocol:
+        // there is no inline aggregate SSA value, so the read hands out the
+        // cell itself. Whole-binding copies go through the let and assignment
+        // paths, which own the aggregate load and store; loading here would
+        // hand consumers a %P aggregate with no cell to store it into.
+        result.value = binding->value;
     } else {
         result.value = emit_load(binding->value, binding->type, 0);
     }

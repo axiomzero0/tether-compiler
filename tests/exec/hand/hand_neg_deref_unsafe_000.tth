@@ -1,0 +1,8 @@
+// name: hand_neg_deref_unsafe_000
+// mode: compile-fail
+// expect-diag: unsafe
+fn main() -> u32 effects { panic } {
+    let x: u32 = 5_u32;
+    let p: *const u32 = &x;
+    return *p;
+}

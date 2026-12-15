@@ -1,0 +1,6 @@
+// name: hand_neg_parse_garbage_000
+// mode: compile-fail
+// expect-diag: parse
+fn main( -> u32 {
+    return 0_u32
+}

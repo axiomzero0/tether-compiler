@@ -1,0 +1,47 @@
+// name: fuzz_robust_00454
+// mode: robust
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+fn main() -> u32 effects { panic } {
+    let mut v1: u32 = 0_u32;
+    let mut v2: u32 = v1;
+    v1 = v2 + v1;
+    v2 = 0_u32 % 1000_u32;
+    let mut v3: u32 = 7_u32;
+    v3 = v2 - v2;
+    if (v3 < v3) {
+    } else {
+    }
+    v2 = v2 * 7_u32;
+    let mut v4: u32 = v2;
+    if (3_u32 != v4) {
+        print_line(v2);
+        print_line(v2);
+    } else {
+        print_line(v4);
+    }
+    if (v4 > v1) {
+        print_line(v2);
+        print_line(v3);
+    } else {
+    }
+    for i in 0_u32..6_u32 {
+        v3 = v3 + 1_u32;
+    }
+    v2 = v1 >> 1_u32;
+    v1 = 100_u32 % v1;
+    return 0_u32;
+    return 0_u32;
+}

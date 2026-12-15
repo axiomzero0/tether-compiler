@@ -199,6 +199,30 @@ target_compile_definitions(tether_conformance_tests PRIVATE
 add_test(NAME conformance COMMAND tether_conformance_tests)
 
 # ---------------------------------------------------------------------------
+# Execution suites (the 500 hand-authored programs and the 9000 fuzzer
+# programs under tests/exec/): every program is compiled by the real driver,
+# linked against the C shim, run, and compared byte-for-byte. The hand rows
+# run at both the default and -O0 levels; the differential between levels is
+# itself a miscompile detector. Python and gcc are required; the suites are
+# skipped when the host lacks them.
+# ---------------------------------------------------------------------------
+find_program(TETHER_EXEC_PYTHON3 python3)
+if(TETHER_EXEC_PYTHON3)
+    find_program(TETHER_EXEC_GCC gcc)
+    if(TETHER_EXEC_GCC)
+        add_test(NAME exec_hand
+            COMMAND ${TETHER_EXEC_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tests/exec/run_exec_suite.py
+                    --corpus ${CMAKE_CURRENT_SOURCE_DIR}/tests/exec/hand
+                    --levels default O0 --jobs 4)
+        set_tests_properties(exec_hand PROPERTIES TIMEOUT 420)
+        add_test(NAME exec_fuzz
+            COMMAND ${TETHER_EXEC_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tests/exec/run_exec_suite.py
+                    --corpus ${CMAKE_CURRENT_SOURCE_DIR}/tests/exec/fuzz --jobs 4)
+        set_tests_properties(exec_fuzz PROPERTIES TIMEOUT 1500)
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
 # Hot-path benches (13.1): built but not run by default; artifacts recorded.
 # ---------------------------------------------------------------------------
 add_executable(lexer_bench benches/hot/lexer_bench.cpp)

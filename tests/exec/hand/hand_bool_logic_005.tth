@@ -1,0 +1,29 @@
+// name: hand_bool_logic_005
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "0\n1\n1\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+
+fn main() -> u32 effects { panic } {
+    let a: u32 = 9_u32;
+    let b: u32 = 10_u32;
+    let flag: bool = a == b;
+    if (a > b && a != b) { print_line(1_u32); } else { print_line(0_u32); }
+    if (a < b || b == 5_u32) { print_line(1_u32); } else { print_line(0_u32); }
+    if (!flag) { print_line(1_u32); } else { print_line(0_u32); }
+    return 0_u32;
+}

@@ -1,0 +1,30 @@
+// name: hand_struct_whole_reassign_002
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "8\n13\n3\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+#[copy]
+struct P { x: u32, y: u32 }
+
+fn main() -> u32 effects { panic } {
+    let mut p: P = P { x: 8_u32, y: 2_u32 };
+    print_line(p.x);
+    p = P { x: 13_u32, y: 3_u32 };
+    print_line(p.x);
+    print_line(p.y);
+    return 0_u32;
+}

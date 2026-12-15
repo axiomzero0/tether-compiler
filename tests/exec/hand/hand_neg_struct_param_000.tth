@@ -1,0 +1,13 @@
+// name: hand_neg_struct_param_000
+// mode: compile-fail
+// expect-diag: construct cannot be lowered
+#[copy]
+struct S { v: u32 }
+
+fn get(s: S) -> u32 effects { panic } {
+    return s.v;
+}
+
+fn main() -> u32 effects { panic } {
+    return get(S { v: 1_u32 });
+}
