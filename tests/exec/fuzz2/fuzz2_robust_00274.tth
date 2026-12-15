@@ -1,0 +1,3 @@
+// name: fuzz2_robust_00274
+// mode: robust
+extern fn tty_write_char(c: u32) -> u32 effect

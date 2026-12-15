@@ -9,6 +9,7 @@
 // CEP:EVIDENCE: tests/unit/ir/tir_cases_generic.cpp monomorphization cases; the generic_call_monomorphizes conformance row.
 
 #include "tether/ir/tir.hpp"
+#include "tether/sema/names.hpp"
 
 #include "tether/core/limits.hpp"
 
@@ -28,7 +29,21 @@ namespace tether::ir {
 // CEP:EVIDENCE: tests/unit/ir/tir_cases_generic.cpp original-vs-instance classification.
 [[nodiscard]] auto TirBuilder::FunctionState::entry_is_generic_original(
     const FunctionEntry& entry) const noexcept -> bool {
-    return !entry.is_instance && entry.decl != nullptr && entry.decl->generic_count != 0U;
+    // Lifetime-only declarations (fn f<'a>(r: &'a u32)) carry no
+    // monomorphization parameters: they enter the module and take direct
+    // calls like plain functions — only non-lifetime, non-const
+    // parameters make an original generic.
+    if (entry.is_instance || entry.decl == nullptr) {
+        return false;
+    }
+    for (std::uint32_t index = 0U; index < entry.decl->generic_count; index += 1U) {
+        const ast::GenericParam* param = entry.decl->generics[index];
+        if (param != nullptr && !param->is_const
+            && !sema::builtin::is_lifetime_id(param->name_id)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // CEP:ID: TIR-172

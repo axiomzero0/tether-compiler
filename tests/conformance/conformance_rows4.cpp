@@ -58,14 +58,17 @@ constexpr std::string_view kCheckedFourSource =
     "    return q + r + s + t;\n"
     "}\n";
 
-// The pointer-store fixture: a mut binding's address is taken, stored
-// through, and read back through the same pointer in a tail block.
+// The borrow-store fixture (0.2.1 reference surface): an immutable let
+// demotes to a cell on first borrow (store one), a mutable reference
+// writes through (store two), and both read back through safe derefs.
 constexpr std::string_view kPointerStoreSource =
     "fn main() -> u32 effects { panic } {\n"
+    "    let a: u32 = 5_u32;\n"
+    "    let ra: &u32 = &a;\n"
     "    let mut x: u32 = 5_u32;\n"
-    "    let p: *mut u32 = &x;\n"
-    "    unsafe { *p = 7_u32; }\n"
-    "    unsafe { return *p; }\n"
+    "    let r: &mut u32 = &mut x;\n"
+    "    *r = 7_u32;\n"
+    "    return *r + *ra;\n"
     "}\n";
 
 // The extern ABI fixture: one extern, called once.
@@ -82,9 +85,7 @@ constexpr std::string_view kExternAbiSource =
 // type_mismatch.
 constexpr std::string_view kTailReturnSource =
     "fn main() -> u32 effects { panic } {\n"
-    "    let x: u32 = 5_u32;\n"
-    "    let p: *const u32 = &x;\n"
-    "    unsafe { return *p; }\n"
+    "    unsafe { let p: *const u32 = 5_u32 as *const u32; return *p; }\n"
     "}\n";
 
 // CEP:ID: TEST-469
@@ -161,7 +162,7 @@ auto check_div_rem_shift_checked_compiles() -> void {
 // CEP:EVIDENCE: the store and load sites of the emitted module.
 auto check_pointer_store_compiles() -> void {
     const std::string text = compile_ok(kPointerStoreSource, "ptrstore");
-    // The demotion store (binding -> cell) and the assignment store (*p = 7).
+    // The demotion store (binding -> cell) and the write through the mutable reference.
     assert(count_occurrences(text, "store i32 ") >= kTwoStores);
     // The return's deref loads through the pointer.
     assert(count_occurrences(text, "load i32, ptr") >= kOneLoad);

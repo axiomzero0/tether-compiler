@@ -45,10 +45,11 @@ constexpr std::string_view kUninitializedReadSource =
     "    let x: u32;\n"
     "    return x;\n"
     "}\n";
+// 0.2.1: &x forms a reference (safe to deref), so raw pointers arise by
+// explicit integer cast — which itself demands an unsafe block.
 constexpr std::string_view kUnsafeOutsideBlockSource =
     "fn main() -> u32 effects { panic } {\n"
-    "    let x: u32 = 7_u32;\n"
-    "    let p: *const u32 = &x;\n"
+    "    let p: *const u32 = 7_u32 as *const u32;\n"
     "    let v: u32 = *p;\n"
     "    return v;\n"
     "}\n";

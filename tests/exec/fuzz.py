@@ -170,12 +170,87 @@ def _stmts(rng: random.Random, env: dict, out: list, budget: list, lines: list) 
             value = cadd(value, step)
         env[acc] = value
         budget[0] -= 2
+    elif choice < 0.945:
+        # 0.2.1 reference surface: borrow a live value and read through
+        # the dereference (shared) or write through it (exclusive). The
+        # mirror is the plain env update — borrows never trap.
+        var = rng.choice(sorted(env))
+        # Unique binding names per statement: shadowing is illegal in
+        # this language, so a second borrow statement in one body must
+        # not reuse `r`.
+        shared_name, mut_name = f"br{budget[0]}", f"mr{budget[0]}"
+        if rng.random() < 0.5:
+            lines.append(f"    let {shared_name}: &u32 = &{var};\n")
+            lines.append(f"    print_line(*{shared_name});\n")
+            out.append(f"{env[var]}\n")
+        else:
+            written = rng.randrange(0, 1 << 16)
+            lines.append(f"    let {mut_name}: &mut u32 = &mut {var};\n")
+            lines.append(f"    *{mut_name} = {written}_u32;\n")
+            lines.append(f"    print_line(*{mut_name});\n")
+            env[var] = written
+            out.append(f"{written}\n")
+        budget[0] -= 2
+    elif choice < 0.975:
+        # 0.2 multi-payload enum: construct Pair, match with both
+        # payloads bound, add through the checked operator (the mirror
+        # raises on the same overflow the binary would trap on), and
+        # print the arm value.
+        lhs, lval = _operand(rng, env)
+        rhs, rval = _operand(rng, env)
+        fallback = rng.randrange(0, 1 << 16)
+        # Arm bindings carry a per-statement counter: a second enum
+        # statement in the same body would otherwise shadow the first
+        # match's names, and the enum binding itself needs its terminal
+        # drop at the statement end.
+        tag = budget[0]
+        pair_x, pair_y = f"x{tag}", f"y{tag}"
+        enum_val, match_val = f"p{tag}", f"m{tag}"
+        lines.append(f"    let {enum_val}: P = P::Pair({lhs}, {rhs});\n")
+        lines.append(f"    let {match_val}: u32 = match {enum_val} {{\n")
+        lines.append(f"        P::Pair({pair_x}, {pair_y}) => {{ {pair_x} + {pair_y} }}\n")
+        lines.append(f"        P::Empty => {{ {fallback}_u32 }}\n")
+        lines.append("    };\n")
+        lines.append(f"    drop({enum_val});\n")
+        lines.append(f"    print_line({match_val});\n")
+        out.append(f"{cadd(lval, rval)}\n")
+        budget[0] -= 3
     else:
-        # print one live value
-        name = rng.choice(sorted(env))
-        lines.append(f"    print_line({name});\n")
-        out.append(f"{env[name]}\n")
-        budget[0] -= 1
+        # 0.2 value-base indexing + variant-let: the aggregate call
+        # result indexes directly, and a payload-less variant let feeds
+        # the same match table.
+        lhs, lval = _operand(rng, env)
+        rhs, rval = _operand(rng, env)
+        fallback = rng.randrange(0, 1 << 16)
+        if rng.random() < 0.5:
+            tuple_val = f"t{budget[0]}"
+            lines.append(f"    let {tuple_val}: (u32, u32) = make({lhs}, {rhs});\n")
+            lines.append(f"    print_line({tuple_val}[0_u32] + make({lhs}, {rhs})[1_u32]);\n")
+            out.append(f"{cadd(lval, rval)}\n")
+            budget[0] -= 2
+        else:
+            tag = budget[0]
+            empty_x = f"x{tag}"
+            enum_val, match_val = f"e{tag}", f"m{tag}"
+            lines.append(f"    let {enum_val}: P = P::Empty;\n")
+            lines.append(f"    let {match_val}: u32 = match {enum_val} {{\n")
+            lines.append(f"        P::Pair({empty_x}, y{tag}) => {{ {empty_x} }}\n")
+            lines.append(f"        P::Empty => {{ {fallback}_u32 }}\n")
+            lines.append("    };\n")
+            lines.append(f"    drop({enum_val});\n")
+            lines.append(f"    print_line({match_val});\n")
+            out.append(f"{fallback}\n")
+            budget[0] -= 2
+
+
+# 0.2.1 surface exercised by the fuzzer: a multi-payload enum and an
+# aggregate-returning function (value-base indexing targets).
+FUZZ_DECLS = (
+    "enum P { Pair(u32, u32), Empty }\n"
+    "fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {\n"
+    "    return (x, y);\n"
+    "}\n"
+)
 
 
 def gen_valid(seed: int) -> tuple:
@@ -193,7 +268,8 @@ def gen_valid(seed: int) -> tuple:
     except TPanic as panic:
         panic_code = panic.code
     lines.append("    return 0_u32;\n")
-    source = PRELUDE + "fn main() -> u32 effects { panic } {\n" + "".join(lines) + "}\n"
+    source = (PRELUDE + FUZZ_DECLS
+              + "fn main() -> u32 effects { panic } {\n" + "".join(lines) + "}\n")
     if panic_code:
         return source, {"stdout": "".join(out), "exit": 100 + panic_code,
                         "stderr": f"panic {panic_code}\n"}

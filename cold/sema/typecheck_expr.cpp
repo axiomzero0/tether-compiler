@@ -120,10 +120,15 @@ auto check_unary(TypeCheckState& state, const ast::Expr& expr) noexcept -> Type*
         if (!is_place_expression(*operand)) {
             return mismatch_diag(state, expr.range);
         }
-        Type raw{};
-        raw.kind = TypeKind::raw_ptr;
-        raw.element = inner;
-        return canonical_single(state, raw);
+        // `&place` forms a REFERENCE per TTH-003 7.1/7.2: shared by
+        // default, exclusive when the parser saw `&mut`. Raw pointers
+        // are a distinct unsafe surface and never form implicitly
+        // (references and pointers must stay uninterchangeable).
+        Type borrowed{};
+        borrowed.kind = expr.is_mut ? TypeKind::ref_mut : TypeKind::ref_shared;
+        borrowed.is_mut = expr.is_mut;
+        borrowed.element = inner;
+        return canonical_single(state, borrowed);
     }
     case ast::UnaryOp::move_:
         return is_place_expression(*operand) ? inner : mismatch_diag(state, expr.range);

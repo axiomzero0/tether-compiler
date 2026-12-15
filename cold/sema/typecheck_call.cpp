@@ -416,7 +416,15 @@ auto substitute_generic(TypeCheckState& state, const Type* type, const GenericSu
 auto check_generic_arguments(TypeCheckState& state, const ast::Expr& expr, const ast::FnDecl& decl,
                              GenericSubstitution& substitution,
                              Type** arguments, std::uint32_t supplied) noexcept -> void {
-    const std::uint32_t wanted = static_cast<std::uint32_t>(state.generic_params.size());
+    // Lifetime parameters never demand explicit call arguments: they
+    // infer from the argument references (the substitution loop already
+    // skips them), so only type parameters count toward `wanted`.
+    std::uint32_t wanted = 0U;
+    for (const GenericParamInfo& param : state.generic_params) {
+        if (!param.is_const && !builtin::is_lifetime_id(param.name_id)) {
+            wanted += 1U;
+        }
+    }
     if (supplied != wanted) {
         emit_diag(state, core::DiagId::type_generic_argument_required, expr.range);
         return;

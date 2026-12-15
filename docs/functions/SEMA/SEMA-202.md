@@ -2,7 +2,7 @@
 
 Applies the TTH-015 explicit conversion rules for one method call shape.
 
-Source: `cold/sema/typecheck_types.cpp`. Domain: `SEMA`.
+Source: `cold/sema/typecheck_convert.cpp`. Domain: `SEMA`.
 Curated: no — this page is derived mechanically from the source contract
 (the CEP block); it carries no hand-authored silicon analysis.
 
@@ -13,7 +13,7 @@ Applies the TTH-015 explicit conversion rules for one method call shape.
 from is lossless, try_from is fallible, trunc/wrap/saturate are narrowing, round is float-to-int.
 
 **Inputs and outputs.** The contract comes from the source comment block of
-`cold/sema/typecheck_types.cpp`. On failure it does the following,
+`cold/sema/typecheck_convert.cpp`. On failure it does the following,
 without any silent fallback: emits type_mismatch for forbidden source/target combinations.
 
 **Preconditions.** both operands are canonical scalar types.

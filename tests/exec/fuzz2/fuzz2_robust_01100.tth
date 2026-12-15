@@ -1,0 +1,3 @@
+// name: fuzz2_robust_01100
+// mode: robust
+extern fn tty_write_ch

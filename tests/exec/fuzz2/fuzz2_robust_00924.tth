@@ -1,0 +1,38 @@
+// name: fuzz2_robust_00924
+// mode: robust
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+enum P { Pair(u32, u32), Empty }
+fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
+    return (x, y);
+}
+fn main() -> u32 effects { panic } {
+    let mut v1: u32 = 0_u32;
+    let mut v2: u32 = v1;
+    let p20: P = P::Pair(255_u32, 1_u32);
+    let m20: u32 = match p20 {
+        P::Pair(x20, y20) => { x20 + y20 }
+        P::Empty => { 50712_u32 }
+    };
+    drop(p20);
+    print_line(m20);
+    let br17: &u32 = &v2;
+    print_line(*br17);
+    if (v2 == v2) {
+        print_line(v2);
+    } else {
+        print_line(v2);
+    }
+    

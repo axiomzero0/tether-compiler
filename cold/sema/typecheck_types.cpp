@@ -1,5 +1,5 @@
 // CEP:FILE: cold/sema/typecheck_types.cpp
-// CEP:WHAT: Canonical type machinery: diagnostics funnel, declaration-table lookups, canonical type construction with pointer-identity dedup, equivalence, copy and assignment rules, explicit conversion rules, and the result-like shape query (TTH-003, TTH-015).
+// CEP:WHAT: Canonical type machinery: diagnostics funnel, declaration-table lookups, canonical type construction with pointer-identity dedup, equivalence, copy and assignment rules, and the result-like shape query (TTH-003; the TTH-015 conversion rules live in typecheck_convert.cpp).
 // CEP:WHY: Nominal identity is pointer equality; every type rule that does not register a declaration is validated here before bodies are checked. Declaration registration and visibility live in typecheck_decl.cpp.
 // CEP:CLASS: CEP-1
 // CEP:STATUS: complete
@@ -237,8 +237,17 @@ auto type_equivalent(const Type* left, const Type* right) noexcept -> bool {
     if (left == nullptr || right == nullptr) {
         return false;
     }
+    // Reference lifetimes unify at the boundary instead of comparing
+    // literally: a `&'a T` parameter accepts an elided `&T` argument
+    // (argument lifetimes infer from the reference, TTH-003 7.1/7.2),
+    // and actual loan outliving is the borrow walker's judgment, not
+    // the equivalence relation's. All other kinds keep the exact
+    // comparison.
+    const bool lifetime_unifies = left->kind == TypeKind::ref_shared
+        || left->kind == TypeKind::ref_mut;
     if (left->kind != right->kind || left->name_id != right->name_id || left->is_mut != right->is_mut
-        || left->lifetime_id != right->lifetime_id || left->decl_index != right->decl_index
+        || (!lifetime_unifies && left->lifetime_id != right->lifetime_id)
+        || left->decl_index != right->decl_index
         || left->array_length != right->array_length || left->const_value != right->const_value) {
         return false;
     }
@@ -664,81 +673,13 @@ auto check_assignable(TypeCheckState& state, const Type* target, const Type* sou
     emit_diag(state, core::DiagId::type_mismatch, range);
 }
 
-// CEP:WHAT: Maps a conversion method id to its TTH-015 conversion kind.
-// CEP:WHY: Method dispatch needs one deterministic vocabulary mapping.
+// CEP:WHAT: Determines whether a type is Result-shaped for the ? operator.
+// CEP:WHY: The question-mark operator lowers through the success path only for the canonical Result shape, so the query must be exact.
 // CEP:STATUS: complete
-// CEP:FAILURE: none; unknown ids map to none.
-// CEP:ASSUMES: name ids come from the names.hpp conversion-method vocabulary.
+// CEP:FAILURE: returns false for any non-Result shape; the caller gates the operator.
+// CEP:ASSUMES: the type is canonical.
 // CEP:COST: O(1).
-// CEP:EVIDENCE: conversion tests.
-auto conversion_kind_for(std::uint32_t name_id) noexcept -> ConversionKind {
-    switch (name_id) {
-    case builtin::kMethodFrom: return ConversionKind::from;
-    case builtin::kMethodTryFrom: return ConversionKind::try_from;
-    case builtin::kMethodTruncInto: return ConversionKind::trunc_into;
-    case builtin::kMethodWrapInto: return ConversionKind::wrap_into;
-    case builtin::kMethodSaturateInto: return ConversionKind::saturate_into;
-    case builtin::kMethodRoundInto: return ConversionKind::round_into;
-    default: return ConversionKind::none;
-    }
-}
-
-// CEP:WHAT: Applies the TTH-015 explicit conversion rules for one method call shape.
-// CEP:WHY: from is lossless, try_from is fallible, trunc/wrap/saturate are narrowing, round is float-to-int.
-// CEP:STATUS: complete
-// CEP:FAILURE: emits type_mismatch for forbidden source/target combinations.
-// CEP:ASSUMES: both operands are canonical scalar types.
-// CEP:COST: O(1).
-// CEP:EVIDENCE: conversion tests.
-// CEP:ID: SEMA-202
-auto check_conversion_method(TypeCheckState& state, ConversionKind kind, const Type* source,
-                             const Type* target, const core::SourceRange& range) noexcept -> bool {
-    if (source == nullptr || target == nullptr || source->kind == TypeKind::error
-        || target->kind == TypeKind::error) {
-        return true;
-    }
-    const auto width = [](const Type* type) { return static_cast<std::uint32_t>(bit_width(type->kind)); };
-    const bool source_int = is_integer(source->kind);
-    const bool target_int = is_integer(target->kind);
-    const bool source_float = is_floating(source->kind);
-    const bool target_float = is_floating(target->kind);
-    bool ok = false;
-    switch (kind) {
-    case ConversionKind::from:
-        ok = (source_int && target_int && width(target) > width(source)
-              && is_signed_integer(source->kind) == is_signed_integer(target->kind))
-            || (source_float && target_float && width(target) > width(source));
-        break;
-    case ConversionKind::try_from:
-        ok = (source_int && target_int && !(source->kind == target->kind))
-            || (source_float && target_float && width(target) < width(source));
-        break;
-    case ConversionKind::trunc_into:
-    case ConversionKind::wrap_into:
-        ok = source_int && target_int && width(target) <= width(source);
-        break;
-    case ConversionKind::saturate_into:
-        ok = source_int && target_int;
-        break;
-    case ConversionKind::round_into:
-        ok = source_float && target_int;
-        break;
-    default:
-        ok = false;
-        break;
-    }
-    if (!ok) {
-        emit_diag(state, core::DiagId::type_mismatch, range);
-    }
-    return ok;
-}
-
-// CEP:WHAT: Reports whether an enum type is the two-variant unwrap shape used by `?` propagation.
-// CEP:WHY: Result/Option spellings are user declarations, so `?` is typed structurally: one variant carries the unwrapped payload.
-// CEP:STATUS: complete
-// CEP:FAILURE: none; non-enums and wrong shapes report false.
-// CEP:ASSUMES: the type was produced by canonical_type.
-// CEP:COST: O(1) per variant pair.
+// CEP:EVIDENCE: the ? operator unit tests.
 // CEP:ID: SEMA-217
 // CEP:EVIDENCE: question-propagation tests.
 auto is_result_like(TypeCheckState& state, const Type* type, Type** unwrapped) noexcept -> bool {

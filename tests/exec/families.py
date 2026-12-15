@@ -722,49 +722,55 @@ family("enum_match", 10, lambda seed: (
 # ---------------------------------------------------------------------------
 
 
-def _ptr_store_load(seed: int) -> tuple:
+def _ref_write_mut(seed: int) -> tuple:
+    # 0.2.1 surface: &mut x forms an exclusive mutable reference
+    # (TTH-003 7.2); writes and reads go through *r with no unsafe block.
     a, b = seed + 11, seed * 5 + 3
     src = program(
         f"    let mut x: u32 = {a}_u32;\n"
-        f"    let p: *mut u32 = &x;\n"
-        f"    unsafe {{ *p = {b}_u32; }}\n"
-        f"    unsafe {{ print_line(*p); }}\n"
+        f"    let r: &mut u32 = &mut x;\n"
+        f"    *r = {b}_u32;\n"
+        f"    print_line(*r);\n"
         f"    return 0_u32;\n")
     return src, expected(f"{b}\n")
 
 
-family("ptr_store_load", 10, _ptr_store_load)
+family("ref_write_mut", 10, _ref_write_mut)
 
 
-def _ptr_two_cells(seed: int) -> tuple:
+def _ref_two_cells(seed: int) -> tuple:
+    # 0.2.1 surface: two independent mutable borrows of two distinct
+    # bindings, writes and reads through *r — no unsafe anywhere.
     a, b = seed + 3, seed + 20
     src = program(
         f"    let mut x: u32 = {a}_u32;\n"
         f"    let mut y: u32 = {b}_u32;\n"
-        f"    let px: *mut u32 = &x;\n"
-        f"    let py: *mut u32 = &y;\n"
-        f"    unsafe {{ *px = {b}_u32; }}\n"
-        f"    unsafe {{ *py = {a}_u32; }}\n"
-        f"    unsafe {{ print_line(*px); }}\n"
-        f"    unsafe {{ print_line(*py); }}\n"
+        f"    let rx: &mut u32 = &mut x;\n"
+        f"    let ry: &mut u32 = &mut y;\n"
+        f"    *rx = {b}_u32;\n"
+        f"    *ry = {a}_u32;\n"
+        f"    print_line(*rx);\n"
+        f"    print_line(*ry);\n"
         f"    return 0_u32;\n")
     return src, expected(f"{b}\n{a}\n")
 
 
-family("ptr_two_cells", 10, _ptr_two_cells)
+family("ref_two_cells", 10, _ref_two_cells)
 
 
-def _ptr_read_const(seed: int) -> tuple:
+def _ref_read_shared(seed: int) -> tuple:
+    # 0.2.1 surface: &x forms a shared reference (TTH-003 7.1) and *r
+    # reads through it safely — no unsafe block, no raw pointer.
     a = seed * 13 + 5
     src = program(
         f"    let x: u32 = {a}_u32;\n"
-        f"    let p: *const u32 = &x;\n"
-        f"    unsafe {{ print_line(*p); }}\n"
+        f"    let r: &u32 = &x;\n"
+        f"    print_line(*r);\n"
         f"    return 0_u32;\n")
     return src, expected(f"{a}\n")
 
 
-family("ptr_read_const", 10, _ptr_read_const)
+family("ref_read_shared", 10, _ref_read_shared)
 
 # ---------------------------------------------------------------------------
 # Tuples, arrays, and the aggregate ABI (the constructs this wave added)
@@ -1232,9 +1238,12 @@ negative("neg_array_literal",
 
 
 
+# 0.2.1: &x forms a reference, so raw pointers arise only by explicit
+# (unsafe) integer cast — and dereferencing one still demands unsafe.
 negative("neg_deref_unsafe",
-         ["fn main() -> u32 effects { panic } {\n    let x: u32 = 5_u32;\n"
-          "    let p: *const u32 = &x;\n    return *p;\n}\n"],
+         ["fn main() -> u32 effects { panic } {\n"
+          "    let p: *const u32 = 5_u32 as *const u32;\n"
+          "    return *p;\n}\n"],
          "unsafe")
 
 negative("neg_assign_immutable",

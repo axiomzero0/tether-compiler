@@ -1,0 +1,31 @@
+// name: hand_ref_two_cells_004
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "24\n7\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+
+fn main() -> u32 effects { panic } {
+    let mut x: u32 = 7_u32;
+    let mut y: u32 = 24_u32;
+    let rx: &mut u32 = &mut x;
+    let ry: &mut u32 = &mut y;
+    *rx = 24_u32;
+    *ry = 7_u32;
+    print_line(*rx);
+    print_line(*ry);
+    return 0_u32;
+}

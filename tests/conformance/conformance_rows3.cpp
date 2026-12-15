@@ -113,14 +113,14 @@ constexpr std::string_view kPayloadEnumCallSource =
     "    return pick(Opt::None);\n"
     "}\n";
 
-// The addr_of direct-binding fixture: &x on an immutable let compiles and
-// dereferences back through unsafe.
+// The borrow direct-binding fixture: &x on an immutable let forms a
+// shared reference (the let demotes to a cell on first borrow) and the
+// dereference reads the same value safely.
 constexpr std::string_view kAddrOfDirectSource =
     "fn main() -> u32 effects { panic } {\n"
     "    let x: u32 = 5_u32;\n"
-    "    let p: *const u32 = &x;\n"
-    "    unsafe { return *p; }\n"
-    "    return 1_u32;\n"
+    "    let r: &u32 = &x;\n"
+    "    return *r;\n"
     "}\n";
 
 // CEP:ID: TEST-452
@@ -283,11 +283,11 @@ auto check_closure_capture_gates() -> void {
 }
 
 // CEP:ID: TEST-470
-// CEP:WHAT: proves addr_of on a direct binding compiles end to end: the immutable let demotes to a cell on first address-of and the dereference reads the same value through unsafe.
-// CEP:WHY: the pre-fix lowering rejected &x on immutable lets (direct bindings carry no place); the row pins the demotion protocol and the verified module.
+// CEP:WHAT: proves borrowing a direct binding compiles end to end: the immutable let demotes to a cell on first &x and the safe dereference reads the same value.
+// CEP:WHY: the pre-fix lowering rejected &x on immutable lets (direct bindings carry no place); the row pins the demotion protocol and the verified module on the 0.2.1 reference surface.
 // CEP:STATUS: complete
 // CEP:FAILURE: a nonzero exit, any diagnostic, or a missing value return aborts through the assert contract.
-// CEP:ASSUMES: unsafe blocks gate raw dereference (unsafe_outside_block when missing).
+// CEP:ASSUMES: reference dereference is safe outside unsafe (TTH-003 7.1).
 // CEP:COST: one full pipeline run plus one file read.
 // CEP:EVIDENCE: ret i32 5 in the emitted IR of this fixture.
 auto check_addr_of_direct_binding_compiles() -> void {

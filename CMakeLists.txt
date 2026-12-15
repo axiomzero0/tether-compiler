@@ -87,6 +87,7 @@ add_library(tether_lib STATIC
     cold/core/diag.cpp
     cold/sema/typecheck.cpp
     cold/sema/typecheck_types.cpp
+    cold/sema/typecheck_convert.cpp
     cold/sema/typecheck_expr.cpp
     cold/sema/typecheck_call.cpp
     cold/sema/typecheck_variant.cpp

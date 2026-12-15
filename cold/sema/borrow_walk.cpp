@@ -95,6 +95,10 @@ auto slot_is_copy(BorrowState& state, std::uint32_t slot_id) noexcept -> bool {
     case kShRawPtr:
     case kShFnPtr:
     case kShRefShared:
+    case kShRefMut:
+        // References are non-owning: an exclusive borrow releases at
+        // scope exit (TTH-004 loan end) rather than carrying a
+        // destruction obligation, and reads never move it.
         return true;
     case kShStruct:
         return struct_is_copy(state, shape.name_id);

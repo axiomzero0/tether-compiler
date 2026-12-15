@@ -1,0 +1,60 @@
+// name: fuzz2_valid_05460
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "65157\n0\n24048\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+enum P { Pair(u32, u32), Empty }
+fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
+    return (x, y);
+}
+fn main() -> u32 effects { panic } {
+    let mut v1: u32 = 0_u32;
+    if (32_u32 == 255_u32) {
+    } else {
+    }
+    let mut v2: u32 = v1;
+    let e17: P = P::Empty;
+    let m17: u32 = match e17 {
+        P::Pair(x17, y17) => { x17 }
+        P::Empty => { 65157_u32 }
+    };
+    drop(e17);
+    print_line(m17);
+    let br15: &u32 = &v1;
+    print_line(*br15);
+    let mut v3: u32 = 32_u32;
+    let e12: P = P::Empty;
+    let m12: u32 = match e12 {
+        P::Pair(x12, y12) => { x12 }
+        P::Empty => { 24048_u32 }
+    };
+    drop(e12);
+    print_line(m12);
+    v3 = 17_u32;
+    while (v3 < 3_u32) {
+        v1 = v1 * 1_u32;
+        v3 = v3 + 3_u32;
+    }
+    let mut v4: u32 = 5_u32;
+    v3 = v1 + 1_u32;
+    let mut v5: u32 = 10_u32;
+    let mut v6: u32 = 10704_u32;
+    let mut v7: u32 = v4;
+    let mut v8: u32 = v4;
+    let mut v9: u32 = v1;
+    return 0_u32;
+}
