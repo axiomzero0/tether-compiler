@@ -518,6 +518,11 @@ auto check_closure(TypeCheckState& state, const ast::Expr& expr) noexcept -> Typ
     Type fn{};
     fn.kind = TypeKind::fn_ptr;
     fn.element = result;
+    // Closure bodies use the checked arithmetic surface, so their
+    // signatures carry the panic effect: the fn type's effects ride
+    // const_value, and an effects-less (pure) fn type honestly refuses a
+    // closure coercion.
+    fn.const_value = effect_bit(Effect::panic);
     Type* parts[1] = {parameter != nullptr ? parameter : state.error_type};
     return canonical_composite(state, fn, parts, expr.bind_pattern != nullptr ? 1U : 0U);
 }

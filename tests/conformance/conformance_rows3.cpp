@@ -59,6 +59,18 @@ constexpr std::string_view kStructParamGateSource =
     "}\n";
 
 // The tuple-literal gate fixture: sema accepts, TIR gates.
+// The value-base index gate fixture: binding-backed bases lower (the
+// place protocol), indexing a call result directly gates — the aggregate
+// value has no cell to offset from.
+constexpr std::string_view kIndexCompoundGateSource =
+    "fn make() -> (u32, u32) effects { panic } {\n"
+    "    return (1_u32, 2_u32);\n"
+    "}\n"
+    "\n"
+    "fn main() -> u32 effects { panic } {\n"
+    "    return make()[0_u32];\n"
+    "}\n";
+
 constexpr std::string_view kTupleGateSource =
     "fn main() -> u32 effects { panic } {\n"
     "    let t: (u32, u32) = (1_u32, 2_u32);\n"
@@ -179,18 +191,20 @@ auto check_struct_literal_local_compiles() -> void {
 // CEP:ASSUMES: borrow checking may fire first with the ownership diagnostic; the row asserts the construct gate when lowering is reached, so the fixture keeps the parameter read-only.
 // CEP:COST: one full pipeline run.
 // CEP:EVIDENCE: lower_unsupported_construct at the callee parameter in this fixture.
-auto check_struct_param_gates() -> void {
-    const std::string root = unique_temp_dir("struct_param");
+auto check_struct_param_value() -> void {
+    const std::string root = unique_temp_dir("struct_param_value");
     const std::string output_path = root + "_out.ll";
     CountingSink sink;
     Options options{};
     options.output_path = output_path;
     const ExitCode code = Invocation::run_source(kStructParamGateSource, options, sink);
-    // The callee's by-value parameter is rejected: the borrow pass may flag
-    // the owned parameter first; either way the exit is diagnostics and the
-    // pipeline never accepts an aggregate-by-value signature.
-    assert(code == ExitCode::diagnostics);
-    assert(sink.error_count() >= 1U);
+    // Aggregate-by-value parameters now lower through the LLVM aggregate
+    // ABI: the callee binds the incoming value cell-backed, the module
+    // verifies, and the row pins the %P signature shape.
+    assert(code == ExitCode::success);
+    assert(sink.error_count() == 0U);
+    const std::string ir = read_text_file(output_path);
+    assert(ir.find("define i32 @getx(%P") != std::string::npos);
     drop_temp_tree(root);
 }
 
@@ -203,7 +217,19 @@ auto check_struct_param_gates() -> void {
 // CEP:COST: one full pipeline run.
 // CEP:EVIDENCE: lower_unsupported_construct at the tuple literal in this fixture.
 auto check_tuple_literal_gates() -> void {
-    compile_gated(kTupleGateSource, "tuple_gate");
+    compile_ok(kTupleGateSource, "tuple_value");
+}
+
+// CEP:ID: TEST-459
+// CEP:WHAT: proves indexing a call result gates with the honest construct diagnostic while binding-backed index expressions lower.
+// CEP:WHY: aggregate call results carry an inline value, not a cell — there is no place to offset from, so 0.1 requires the value to bind first; the gate keeps that surface explicit.
+// CEP:STATUS: complete
+// CEP:FAILURE: a wrong exit code or a missing construct diagnostic aborts through the assert contract.
+// CEP:ASSUMES: binding-backed index expressions lower (the array execution rows prove it); only value bases gate.
+// CEP:COST: one full pipeline run.
+// CEP:EVIDENCE: lower_unsupported_construct at the value-base index expression in this fixture.
+auto check_index_compound_gates() -> void {
+    compile_gated(kIndexCompoundGateSource, "index_compound_gate");
 }
 
 // CEP:ID: TEST-457
@@ -215,7 +241,7 @@ auto check_tuple_literal_gates() -> void {
 // CEP:COST: one full pipeline run.
 // CEP:EVIDENCE: lower_unsupported_construct at the array literal in this fixture.
 auto check_array_literal_gates() -> void {
-    compile_gated(kArrayGateSource, "array_gate");
+    compile_ok(kArrayGateSource, "array_value");
 }
 
 // CEP:ID: TEST-458
@@ -232,7 +258,7 @@ auto check_payload_enum_call_constructs() -> void {
     assert(text.find("call i32 @pick") != std::string::npos);
 }
 
-// CEP:ID: TEST-459
+// CEP:ID: TEST-461
 // CEP:WHAT: proves addr_of on a direct binding compiles end to end: the immutable let demotes to a cell on first address-of and the dereference reads the same value through unsafe.
 // CEP:WHY: the pre-fix lowering rejected &x on immutable lets (direct bindings carry no place); the row pins the demotion protocol and the verified module.
 // CEP:STATUS: complete
@@ -259,9 +285,10 @@ auto check_addr_of_direct_binding_compiles() -> void {
 // CEP:EVIDENCE: the "passed N conformance cases" summary line counts all three tables.
 const tether::test::CheckCase kCheckCases3[] = {
     {"struct_literal_local_compiles", check_struct_literal_local_compiles},
-    {"struct_param_gates", check_struct_param_gates},
-    {"tuple_literal_gates", check_tuple_literal_gates},
-    {"array_literal_gates", check_array_literal_gates},
+    {"struct_param_value", check_struct_param_value},
+    {"tuple_literal_compiles", check_tuple_literal_gates},
+    {"index_compound_gates", check_index_compound_gates},
+    {"array_literal_compiles", check_array_literal_gates},
     {"payload_enum_call_constructs", check_payload_enum_call_constructs},
     {"addr_of_direct_binding_compiles", check_addr_of_direct_binding_compiles},
 };

@@ -43,6 +43,7 @@ enum class TirOpcode : std::uint8_t {
     atomic_load, atomic_store, atomic_rmw, fence,
     volatile_load, volatile_store,
     drop_owned, copy_value, move_value,
+    const_fn_ptr,
 };
 
 // Instruction flag bits shared by TIR construction (tir_build*.cpp) and emission
@@ -62,8 +63,25 @@ inline constexpr std::uint32_t k_atomic_op_mask = 0xFFU << k_atomic_op_shift;
 inline constexpr std::uint64_t k_panic_overflow = 1;
 inline constexpr std::uint64_t k_panic_divide_by_zero = 2;
 inline constexpr std::uint64_t k_panic_shift_excess = 3;
+inline constexpr std::uint64_t k_panic_index_out_of_bounds = 4;
 // One shared panic block per panic reason is reserved per lowered function.
-inline constexpr std::uint32_t k_panic_reason_count = 3U;
+inline constexpr std::uint32_t k_panic_reason_count = 4U;
+
+// Tuple layouts mint synthesized struct entries with name ids from this
+// base: the interner only assigns ids for source names, which never reach
+// anywhere near it, so a tuple's positional aggregate never collides with
+// a declared struct. Field-name lists stay empty on tuple entries, which
+// is what distinguishes them from declared structs (tuple components are
+// addressed by index position, never by name).
+inline constexpr std::uint32_t k_tuple_name_base = 0x4000'0000U;
+
+// Aggregate kinds under the place protocol: bindings are cell-backed,
+// results are places or values, and boundaries materialize through
+// aggregate loads and stores. Tuples mint struct-kind types, so struct_
+// covers them; arrays carry element and length inline.
+[[nodiscard]] inline auto is_aggregate_kind(sema::TypeKind kind) noexcept -> bool {
+    return kind == sema::TypeKind::struct_ || kind == sema::TypeKind::array;
+}
 
 // Callee-id protocol for external calls (call_extern), honored by emission:
 //   callee_id == 0            the reserved tether_panic(i32 reason) function;
@@ -196,13 +214,25 @@ struct StructEntry {
     std::vector<TirType> field_types;
 };
 
+// The minted aggregate layout of one payload-carrying enum: a struct entry
+// {discriminant: i32, payload region: [N x i8]} with the payload region
+// aligned to the largest payload alignment. Payload-less enums stay scalar
+// (kind enum_, an i32 discriminant value) so every existing enum surface is
+// unchanged; only enums that declare at least one payload variant mint.
+struct EnumLayout {
+    std::uint32_t enum_name_id = 0;
+    std::uint32_t struct_name_id = 0;
+    std::uint64_t payload_offset = 0;
+};
+
 struct EnumVariantEntry {
     std::uint32_t name_id = 0;
     std::uint64_t discriminant = 0;
-    // Payload-bearing variants have no 0.1 construction form; construction
-    // lowering must gate on this instead of silently materializing the
-    // discriminant of a variant that carries data.
     bool has_payload = false;
+    // The resolved payload type for payload-bearing variants (error kind
+    // otherwise); construction stores it into the enum aggregate's payload
+    // region and match arms bind loads of it.
+    TirType payload_type{};
 };
 
 struct EnumEntry {
@@ -505,6 +535,9 @@ struct TirBuilder::FunctionState {
     // Module-level tables (declaration order; deterministic).
     std::vector<StructEntry> structs;
     std::vector<EnumEntry> enums;
+    // Payload-enum aggregate layouts minted on demand: one minted struct
+    // entry (discriminant plus payload region) per payload-carrying enum.
+    std::vector<EnumLayout> enum_layouts;
     std::vector<std::uint32_t> enum_ids;
     std::vector<std::uint32_t> union_ids;
     std::vector<std::pair<std::uint32_t, sema::TypeKind>> learned_kinds;
@@ -540,6 +573,15 @@ struct TirBuilder::FunctionState {
         // lowered (non-generic, extern, or an instance); then the index of
         // the built TirFunction in TirModule.functions.
         std::int32_t module_index = -1;
+        // Closure flavor (TTH-002 13.12): a non-capturing closure literal
+        // mints an anonymous function whose signature comes from the
+        // literal itself (single parameter, expression-typed result) and
+        // whose value at the minting site is a const_fn_ptr to it. The
+        // worklist drains it like an instance minted during body lowering.
+        bool is_closure = false;
+        const ast::Block* closure_body = nullptr;
+        std::uint32_t closure_param_name = 0;
+        TirType closure_param_type{};
     };
     std::vector<FunctionEntry> functions;
     // Worklist of entry indexes whose bodies still need lowering, in mint
@@ -584,6 +626,13 @@ struct TirBuilder::FunctionState {
         TirType type{};
         bool is_void = true;
         bool terminated = false;
+        // True when `value` is a CELL (an address) for aggregate-typed
+        // results — struct and tuple literals and whole-binding reads —
+        // rather than an inline aggregate SSA value. Boundary consumers
+        // (call arguments, returns, assignments) load through the cell;
+        // value producers (calls returning aggregates) hand out the value
+        // itself.
+        bool is_place = false;
     };
 
     // Per-function lowering state.
@@ -617,10 +666,31 @@ struct TirBuilder::FunctionState {
 
     // --- instruction emitters (tir_build.cpp).
     [[nodiscard]] auto emit_alloca(TirType type, std::uint32_t flags) noexcept -> TirValue;
+    // Mints (or finds) the positional struct entry for a tuple member list
+    // and returns its struct-kind type.
+    [[nodiscard]] auto mint_tuple_type(const std::vector<TirType>& members) noexcept -> TirType;
+    // Mints (or finds) the tagged aggregate layout for one payload-carrying
+    // enum and returns its struct-kind type; payload-less enums keep the
+    // scalar enum kind.
+    [[nodiscard]] auto enum_aggregate_type(std::uint32_t enum_name_id) noexcept -> TirType;
+    // Returns the minted layout whose struct entry carries this name id, or
+    // null when the id names no payload-enum aggregate.
+    [[nodiscard]] auto enum_layout_of(std::uint32_t struct_name_id) const noexcept
+        -> const EnumLayout*;
+    // Dynamic-offset memory: the aux operand carries a runtime byte offset
+    // (array indexing) instead of the constant const_bits offset.
+    [[nodiscard]] auto emit_load_dynamic(TirValue pointer, TirType loaded_type,
+                                         TirValue byte_offset) noexcept -> TirValue;
+    auto emit_store_dynamic(TirValue pointer, TirValue value, TirValue byte_offset,
+                            std::uint32_t flags) noexcept -> void;
     [[nodiscard]] auto emit_binary(TirOpcode opcode, TirValue lhs, TirValue rhs,
                                    TirType result_type) noexcept -> TirValue;
     [[nodiscard]] auto emit_const_int(std::uint64_t bits, TirType type) noexcept -> TirValue;
     [[nodiscard]] auto emit_const_bool(bool value) noexcept -> TirValue;
+    // Materializes one expression result into the value a boundary needs:
+    // aggregate-typed place results load their cell contents, value results
+    // pass through unchanged.
+    [[nodiscard]] auto materialize_value(const ExprResult& result) noexcept -> TirValue;
     [[nodiscard]] auto emit_load(TirValue pointer, TirType loaded_type,
                                  std::uint64_t byte_offset) noexcept -> TirValue;
     auto emit_store(TirValue pointer, TirValue value, std::uint64_t byte_offset,
@@ -683,6 +753,28 @@ struct TirBuilder::FunctionState {
         -> ExprResult;
     [[nodiscard]] auto lower_ident(const ast::Expr& expr) noexcept -> ExprResult;
     [[nodiscard]] auto lower_struct_literal(const ast::Expr& expr) noexcept -> ExprResult;
+    [[nodiscard]] auto lower_tuple_literal(const ast::Expr& expr, const TirType& expected) noexcept
+        -> ExprResult;
+    [[nodiscard]] auto lower_array_literal(const ast::Expr& expr, const TirType& expected) noexcept
+        -> ExprResult;
+    [[nodiscard]] auto lower_index(const ast::Expr& expr) noexcept -> ExprResult;
+    [[nodiscard]] auto lower_variant_construction(const ast::Expr& expr) noexcept -> ExprResult;
+    auto bind_variant_payload(TirValue scrutinee_cell, const EnumVariantEntry& variant,
+                              const ast::Pattern& binding_pattern,
+                              std::uint64_t payload_offset) noexcept -> void;
+    // Mints the anonymous function for one non-capturing closure literal
+    // and returns the const_fn_ptr value naming it.
+    [[nodiscard]] auto lower_closure(const ast::Expr& expr) noexcept -> ExprResult;
+    [[nodiscard]] auto lower_indirect_call(const ast::Expr& expr,
+                                           const Binding& fn_binding) noexcept -> ExprResult;    [[nodiscard]] auto assemble_closure(const FunctionEntry& entry,
+                                        std::uint32_t effects_fallback) noexcept -> TirFunction*;
+    // Emits a function-pointer constant naming one module function.
+    [[nodiscard]] auto emit_const_fn_ptr(std::uint32_t module_index, TirType fn_type) noexcept
+        -> TirValue;
+    // Emits an indirect call through a function-pointer value.
+    [[nodiscard]] auto emit_call_indirect_value(TirValue callee, const TirValue* args,
+                                                std::uint32_t arg_count,
+                                                const TirType& result_type) noexcept -> TirValue;
     [[nodiscard]] auto lower_binary(const ast::Expr& expr, const TirType& expected) noexcept
         -> ExprResult;
     [[nodiscard]] auto lower_unary(const ast::Expr& expr) noexcept -> ExprResult;

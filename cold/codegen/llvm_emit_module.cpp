@@ -42,7 +42,6 @@ constexpr unsigned k_eight_bit_width = 8U;
 constexpr unsigned k_sixteen_bit_width = 16U;
 constexpr unsigned k_thirty_two_bit_width = 32U;
 constexpr unsigned k_sixty_four_bit_width = 64U;
-
 // CEP:ID: CODEGEN-021
 // CEP:WHAT: Mangles a monomorphized instance's symbol by appending one deterministic type tag per resolved generic argument.
 // CEP:WHY: Two instances of one generic original share a source name but must never share an LLVM symbol; silent auto-renaming would hide a specialization gap, so the mangling is derived from the resolved TIR types themselves (kind, nominal id, array length) and is stable across rebuilds (TTH-014 section 9.6).
@@ -527,6 +526,9 @@ auto ModuleBuilder::declare_panic_and_externs() noexcept -> void {
     // Lower instructions block by block.
     for (std::uint32_t block_index = 0; block_index < function.block_count; ++block_index) {
         const ir::TirBlock* block = function.blocks[block_index];
+        if (blocks_[block->id] == nullptr) {
+            return false;
+        }
         builder_.SetInsertPoint(blocks_[block->id]);
         for (std::uint32_t insn = 0; insn < block->instruction_count; ++insn) {
             const ir::TirInstruction* instruction = block->instructions[insn];
@@ -534,7 +536,7 @@ auto ModuleBuilder::declare_panic_and_externs() noexcept -> void {
                 continue;
             }
             if (!emit_instruction(*instruction)) {
-                return false;
+                    return false;
             }
         }
     }

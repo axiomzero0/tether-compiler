@@ -95,6 +95,9 @@ auto decode_repr_attribute(const ast::Attribute& attribute, NameTextResolver res
 [[nodiscard]] auto TirBuilder::FunctionState::assemble_function(
     const FunctionEntry& entry, const sema::Type* method_target,
     std::uint32_t effects_fallback) noexcept -> TirFunction* {
+    if (entry.is_closure) {
+        return assemble_closure(entry, effects_fallback);
+    }
     decl = entry.decl;
     function = arena->make<TirFunction>();
     if (function == nullptr || decl == nullptr) {
@@ -123,13 +126,10 @@ auto decode_repr_attribute(const ast::Attribute& attribute, NameTextResolver res
     function->is_extern = decl->is_extern;
     function->is_exported = !decl->is_extern;
     function->return_type = resolve_type(decl->return_type);
-    // Aggregate-by-value returns gate with the call-side gate: the 0.1 value
-    // stack passes scalars and pointers, so a struct-typed return would emit
-    // an invalid define (a load from a non-pointer) downstream.
-    if (function->return_type.kind == sema::TypeKind::struct_) {
-        fail(core::DiagId::lower_unsupported_construct, decl->range);
-        return nullptr;
-    }
+    // Aggregate-by-value returns lower through the place protocol: return
+    // statements materialize their value (a cell result loads its
+    // contents, a value result passes through), and the LLVM aggregate
+    // ABI carries it across the boundary.
     function->is_instance = entry.is_instance;
     if (entry.is_instance && !entry.instance_args.empty()) {
         function->instance_arg_count = static_cast<std::uint32_t>(entry.instance_args.size());
@@ -169,21 +169,23 @@ auto decode_repr_attribute(const ast::Attribute& attribute, NameTextResolver res
             ? (method_target != nullptr ? tir_type_from_sema(*method_target)
                                         : resolve_type(param->type))
             : resolve_type(param->type);
-        // Aggregate-by-value parameters gate with the call-side gate: the 0.1
-        // signature protocol passes scalars and pointers, so a struct-typed
-        // parameter would bind the incoming cell pointer under a struct value
-        // type and every field access would load from a non-pointer.
-        if (type.kind == sema::TypeKind::struct_) {
-            fail(core::DiagId::lower_unsupported_construct, param->range);
-            return nullptr;
-        }
         tir_param->name_id = param->name_id;
         tir_param->value = fresh_value(type);
         function->params[index] = tir_param;
         Binding binding{};
         binding.name_id = param->name_id;
         binding.type = type;
-        if (param->is_mut) {
+        if (is_aggregate_kind(type.kind)) {
+            // Aggregate parameters arrive as inline LLVM aggregate values
+            // and bind cell-backed like every aggregate binding: one alloca
+            // plus one store, so field access and whole-binding reads keep
+            // the place protocol. The aggregate ABI carries the value at
+            // the call boundary; the callee owns fresh storage.
+            binding.direct = false;
+            const TirValue cell = emit_alloca(type, 0);
+            binding.value = cell;
+            emit_store(cell, tir_param->value, 0, 0);
+        } else if (param->is_mut) {
             binding.direct = false;
             const TirValue cell = emit_alloca(type, 0);
             binding.value = cell;
@@ -344,7 +346,14 @@ auto TirBuilder::FunctionState::collect_enum(const ast::EnumDecl& enum_decl) noe
         record.discriminant = variant->discriminant_explicit
                                   ? variant->discriminant
                                   : static_cast<std::uint64_t>(index);
-        record.has_payload = variant->payload_count > 0U;
+        record.has_payload = variant->payload_count == 1U
+            && variant->payload_types != nullptr && variant->payload_types[0] != nullptr;
+        if (record.has_payload) {
+            // One payload type per variant: the 0.1 tagged-union surface
+            // declares single-payload variants, and the aggregate layout
+            // stores this type into the enum's payload region.
+            record.payload_type = resolve_type(variant->payload_types[0]);
+        }
         entry.variants.push_back(record);
     }
     enums.push_back(std::move(entry));
@@ -513,7 +522,7 @@ auto TirBuilder::build(const sema::CheckedProgram& program) noexcept -> bool {
     for (std::size_t queued = 0; queued < st.lowering_queue.size(); ++queued) {
         const std::uint32_t entry_index = st.lowering_queue[queued];
         FunctionState::FunctionEntry& entry = st.functions[entry_index];
-        if (entry.decl == nullptr) {
+        if (entry.decl == nullptr && !entry.is_closure) {
             continue;
         }
         // The module slot is copied before the body lowers: a nested mint
@@ -574,6 +583,12 @@ auto TirBuilder::build(const sema::CheckedProgram& program) noexcept -> bool {
         emit(core::DiagId::driver_capacity_exceeded);
         return false;
     }
+    // Tuple layouts mint DURING body lowering (the expected types of
+    // literals, parameters, and returns resolve per function), so the
+    // module table needs a final append pass after assembly: entries the
+    // first pass missed would leave the emitter without a layout and
+    // every tuple-typed value would fail to materialize.
+    populate_module_structs();
     return errors_ == 0;
 }
 
@@ -585,19 +600,133 @@ auto TirBuilder::build(const sema::CheckedProgram& program) noexcept -> bool {
 // CEP:COST: one arena allocation per struct plus one per field type.
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp struct layout cases.
 // CEP:ID: TIR-124
+// CEP:WHAT: Lowers one closure entry into its anonymous TirFunction.
+// CEP:WHY: A non-capturing closure is an anonymous function: the single parameter binds from the literal's annotated type, the expression body lowers through the block-value path, and the tail value's OWN type becomes the function's return type — set after the body lowers, because expression results are inferred, not declared (TTH-002 13.12).
+// CEP:STATUS: complete
+// CEP:FAILURE: arena failure returns null; a body failure propagates through the sink.
+// CEP:ASSUMES: the closure carries no captures (the lowering site gated); the pattern is a plain binding; the worklist assigned the module slot.
+// CEP:COST: O(body size).
+// CEP:EVIDENCE: the closure execution rows of tests/exec/hand/.
+// CEP:ID: TIR-208
+[[nodiscard]] auto TirBuilder::FunctionState::assemble_closure(
+    const FunctionEntry& entry, std::uint32_t effects_fallback) noexcept -> TirFunction* {
+    decl = nullptr;
+    function = arena->make<TirFunction>();
+    if (function == nullptr) {
+        arena_failed = true;
+        return nullptr;
+    }
+    generic_bindings.clear();
+    instantiation_depth = 0U;
+    function->name_id = entry.name_id;
+    function->effects_mask = effects_fallback;
+    function->is_extern = false;
+    function->is_exported = true;
+    // The closure's declared return (arrow type) if the literal carried
+    // one; otherwise the body's own type names it after lowering.
+    function->return_type = entry.closure_param_type.kind == sema::TypeKind::error
+        ? TirType{} : entry.closure_param_type;
+    if (function->return_type.kind == sema::TypeKind::error) {
+        function->return_type.kind = sema::TypeKind::unit;
+        function->return_type = TirType{};
+        function->return_type.kind = sema::TypeKind::error;
+    }
+    function->param_count = 0U;
+    function->params = nullptr;
+    scopes.clear();
+    scopes.emplace_back();
+    pending.clear();
+    entry_allocas.clear();
+    current_terminated = false;
+    loops.clear();
+    defers.clear();
+    for (std::uint32_t slot = 0U; slot < k_panic_reason_count; ++slot) {
+        panic_block_ids[slot] = 0U;
+        panic_block_used[slot] = false;
+    }
+    // The entry block must exist before the body appends its first
+    // instruction: append targets pending[current_block], and an empty
+    // pending vector would index out of bounds and corrupt the heap.
+    current_block = new_block();
+    const ExprResult tail = lower_block_value(*entry.closure_body);
+    if (!current_terminated) {
+        // The expression result IS the return value; its own type names the
+        // function's return when the literal declared none.
+        if (entry.closure_param_type.kind == sema::TypeKind::error) {
+            function->return_type = tail.type;
+        }
+        if (!tail.is_void && tail.value.id != 0U) {
+            const TirValue returned = materialize_value(tail);
+            emit_return(returned, true);
+        } else {
+            emit_return(TirValue{}, false);
+        }
+    }
+    append_panic_epilogues();
+    function->block_count = static_cast<std::uint32_t>(pending.size());
+    function->blocks = arena_array<TirBlock*>(*arena, pending.size());
+    if (!pending.empty() && function->blocks == nullptr) {
+        arena_failed = true;
+        return nullptr;
+    }
+    for (std::size_t index = 0; index < pending.size(); ++index) {
+        TirBlock* block = arena->make<TirBlock>();
+        if (block == nullptr) {
+            arena_failed = true;
+            return nullptr;
+        }
+        block->id = static_cast<std::uint32_t>(index);
+        std::vector<TirInstruction*>& instructions = pending[index];
+        if (index == 0 && !entry_allocas.empty()) {
+            instructions.insert(instructions.begin(), entry_allocas.begin(),
+                                entry_allocas.end());
+        }
+        block->instruction_count = static_cast<std::uint32_t>(instructions.size());
+        block->instructions = arena_array<TirInstruction*>(*arena, instructions.size());
+        if (!instructions.empty() && block->instructions == nullptr) {
+            arena_failed = true;
+            return nullptr;
+        }
+        for (std::size_t item = 0; item < instructions.size(); ++item) {
+            block->instructions[item] = instructions[item];
+        }
+        function->blocks[index] = block;
+    }
+    return function;
+}
+
+// CEP:ID: TIR-211
+// CEP:WHAT: Publishes the registered struct table into module TirStruct records, appending entries minted after the first pass (tuple and payload-enum layouts minted during body lowering).
+// CEP:WHY: The emitter consumes complete field types, sizes, and alignments from the module table; the append-only protocol keeps declared layouts stable while synthesized layouts join deterministically.
+// CEP:STATUS: complete
+// CEP:FAILURE: arena exhaustion marks arena_failed and truncates the table.
+// CEP:ASSUMES: called once before lowering (declared layouts) and once after assembly (synthesized layouts).
+// CEP:COST: one arena allocation per struct plus one per field type.
+// CEP:EVIDENCE: the tuple and payload-enum execution rows of tests/exec/hand/.
 auto TirBuilder::populate_module_structs() noexcept -> void {
     FunctionState& st = *state_;
     if (st.structs.empty()) {
         return;
     }
-    module_.struct_count = static_cast<std::uint32_t>(st.structs.size());
-    module_.structs = arena_array<TirStruct*>(*arena_, st.structs.size());
-    if (module_.structs == nullptr) {
-        st.arena_failed = true;
-        module_.struct_count = 0;
+    // Append-only: the first call runs before function lowering (declared
+    // struct layouts), the final call after it (tuple layouts minted by
+    // body lowering). Entries already copied keep their slots so the
+    // module table stays deterministic and stable across both passes.
+    const std::size_t already = module_.struct_count;
+    if (already == st.structs.size()) {
         return;
     }
-    for (std::size_t index = 0; index < st.structs.size(); ++index) {
+    TirStruct** grown = arena_array<TirStruct*>(*arena_, st.structs.size());
+    if (grown == nullptr) {
+        st.arena_failed = true;
+        return;
+    }
+    for (std::size_t index = 0; index < already && module_.structs != nullptr; ++index) {
+        grown[index] = module_.structs[index];
+    }
+    module_.structs = grown;
+    module_.struct_count = static_cast<std::uint32_t>(st.structs.size());
+    for (std::size_t index = already; index < st.structs.size(); ++index) {
         const StructEntry& entry = st.structs[index];
         TirStruct* record = arena_->make<TirStruct>();
         if (record == nullptr) {

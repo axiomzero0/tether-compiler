@@ -767,6 +767,387 @@ def _ptr_read_const(seed: int) -> tuple:
 family("ptr_read_const", 10, _ptr_read_const)
 
 # ---------------------------------------------------------------------------
+# Tuples, arrays, and the aggregate ABI (the constructs this wave added)
+# ---------------------------------------------------------------------------
+
+
+def _tuple_index(seed: int) -> tuple:
+    a, b = seed + 3, seed * 7 + 1
+    src = program(
+        f"    let t: (u32, u32) = ({a}_u32, {b}_u32);\n"
+        f"    print_line(t[0_u32]);\n"
+        f"    print_line(t[1_u32]);\n"
+        f"    return 0_u32;\n")
+    return src, expected(f"{a}\n{b}\n")
+
+
+family("tuple_index", 9, _tuple_index)
+
+
+def _tuple_param(seed: int) -> tuple:
+    a, b = 10 + seed, 20 + seed * 3
+    decls = """fn sum2(t: (u32, u32)) -> u32 effects { panic } {
+    return t[0_u32] + t[1_u32];
+}
+"""
+    src = program(
+        f"    print_line(sum2(({a}_u32, {b}_u32)));\n"
+        f"    return 0_u32;\n", decls)
+    return src, expected(f"{a + b}\n")
+
+
+family("tuple_param", 9, _tuple_param)
+
+
+def _tuple_return(seed: int) -> tuple:
+    a, b = seed + 5, 60 + seed
+    decls = f"""fn pair(a: u32, b: u32) -> (u32, u32) effects {{ panic }} {{
+    return (a, b);
+}}
+"""
+    src = program(
+        f"    let p: (u32, u32) = pair({a}_u32, {b}_u32);\n"
+        f"    print_line(p[0_u32]);\n"
+        f"    print_line(p[1_u32]);\n"
+        f"    return 0_u32;\n", decls)
+    return src, expected(f"{a}\n{b}\n")
+
+
+family("tuple_return", 9, _tuple_return)
+
+
+def _tuple_mixed(seed: int) -> tuple:
+    # (u32, u64, u32) pins the aligned layout: the u64 member sits at
+    # offset 8, the trailing u32 at 16.
+    a, big, c = seed + 1, (seed + 2) * 1000000000000, seed + 4
+    src = program(
+        f"    let t: (u32, u64, u32) = ({a}_u32, {big}_u64, {c}_u32);\n"
+        f"    print_line(t[0_u32] + t[2_u32]);\n"
+        f"    return 0_u32;\n")
+    return src, expected(f"{a + c}\n")
+
+
+family("tuple_mixed", 9, _tuple_mixed)
+
+
+def _array_index(seed: int) -> tuple:
+    x, y, z = seed + 2, seed * 5 + 3, seed * 11 + 7
+    src = program(
+        f"    let a: [u32; 3_u32] = [{x}_u32, {y}_u32, {z}_u32];\n"
+        f"    print_line(a[0_u32]);\n"
+        f"    print_line(a[1_u32]);\n"
+        f"    print_line(a[2_u32]);\n"
+        f"    return 0_u32;\n")
+    return src, expected(f"{x}\n{y}\n{z}\n")
+
+
+family("array_index", 9, _array_index)
+
+
+def _array_sum_loop(seed: int) -> tuple:
+    length = 3 + seed % 5
+    values = [(seed + i) * (i + 2) for i in range(length)]
+    elems = ", ".join(f"{v}_u32" for v in values)
+    src = program(
+        f"    let a: [u32; {length}_u32] = [{elems}];\n"
+        f"    let mut total: u32 = 0_u32;\n"
+        f"    for i in {length}_u32 {{ total = total + a[i]; }}\n"
+        f"    print_line(total);\n"
+        f"    return 0_u32;\n")
+    return src, expected(f"{sum(values)}\n")
+
+
+family("array_sum_loop", 9, _array_sum_loop)
+
+
+def _array_assign(seed: int) -> tuple:
+    v = 40 + seed
+    src = program(
+        f"    let mut a: [u32; 3_u32] = [1_u32, 1_u32, 1_u32];\n"
+        f"    a[1_u32] = {v}_u32;\n"
+        f"    print_line(a[0_u32] + a[1_u32] + a[2_u32]);\n"
+        f"    return 0_u32;\n")
+    return src, expected(f"{v + 2}\n")
+
+
+family("array_assign", 9, _array_assign)
+
+
+def _array_param(seed: int) -> tuple:
+    x, y, z = seed + 4, seed + 9, seed + 14
+    decls = """fn total3(a: [u32; 3_u32]) -> u32 effects { panic } {
+    return (a[0_u32] + a[1_u32]) + a[2_u32];
+}
+"""
+    src = program(
+        f"    print_line(total3([{x}_u32, {y}_u32, {z}_u32]));\n"
+        f"    return 0_u32;\n", decls)
+    return src, expected(f"{x + y + z}\n")
+
+
+family("array_param", 9, _array_param)
+
+
+def _array_bounds_panic(seed: int) -> tuple:
+    # The index equals the length at the third iteration: the first two
+    # loads succeed and print, then the trap-first bounds check fires with
+    # panic reason 4 (exit 104, "panic 4" on stderr).
+    src = program(
+        f"    print_line({seed + 1}_u32);\n"
+        f"    print_line({seed + 2}_u32);\n"
+        f"    let a: [u32; 2_u32] = [1_u32, 2_u32];\n"
+        f"    print_line(a[2_u32]);\n"
+        f"    return 0_u32;\n")
+    return src, panicked(f"{seed + 1}\n{seed + 2}\n", 4)
+
+
+family("array_bounds_panic", 9, _array_bounds_panic)
+
+
+def _array_runtime_bounds(seed: int) -> tuple:
+    # A runtime index that walks one step past the end: the bounds trap
+    # fires before the scaled load can read outside the aggregate.
+    src = program(
+        f"    let a: [u32; 2_u32] = [3_u32, 4_u32];\n"
+        f"    let mut i: u32 = 0_u32;\n"
+        f"    let mut total: u32 = 0_u32;\n"
+        f"    while (i <= 2_u32) {{\n"
+        f"        total = total + a[i];\n"
+        f"        i = i + 1_u32;\n"
+        f"    }}\n"
+        f"    return total;\n")
+    return src, panicked("", 4)
+
+
+family("array_runtime_bounds", 9, _array_runtime_bounds)
+
+
+def _struct_param_value(seed: int) -> tuple:
+    v = seed + 6
+    decls = """#[copy]
+struct S { v: u32 }
+
+fn get(s: S) -> u32 effects { panic } {
+    return s.v;
+}
+"""
+    src = program(
+        f"    print_line(get(S {{ v: {v}_u32 }}));\n"
+        f"    return 0_u32;\n", decls)
+    return src, expected(f"{v}\n")
+
+
+family("struct_param_value", 9, _struct_param_value)
+
+
+def _struct_return_value(seed: int) -> tuple:
+    v = seed * 9 + 2
+    decls = """#[copy]
+struct S { v: u32 }
+
+fn make(v: u32) -> S effects { panic } {
+    return S { v: v };
+}
+"""
+    src = program(
+        f"    let s: S = make({v}_u32);\n"
+        f"    print_line(s.v);\n"
+        f"    return 0_u32;\n", decls)
+    return src, expected(f"{v}\n")
+
+
+family("struct_return_value", 9, _struct_return_value)
+
+
+# ---------------------------------------------------------------------------
+# Payload enums: tagged construction, discriminant matches, payload bindings
+# ---------------------------------------------------------------------------
+
+OPT_DECL = "enum Opt { None, Some(u32) }\n"
+
+UNWRAP = """fn unwrap_or(o: Opt, fallback: u32) -> u32 effects { panic } {
+    let r: u32 = match o {
+        Opt::None => { fallback }
+        Opt::Some(v) => { v + 1_u32 }
+    };
+    drop(o);
+    return r;
+}
+"""
+
+
+def _enum_payload_some(seed: int) -> tuple:
+    v = 30 + seed * 3
+    src = program(
+        f"    print_line(unwrap_or(Opt::Some({v}_u32), 0_u32));\n"
+        f"    return 0_u32;\n", OPT_DECL + UNWRAP)
+    return src, expected(f"{v + 1}\n")
+
+
+family("enum_payload_some", 9, _enum_payload_some)
+
+
+def _enum_payload_none(seed: int) -> tuple:
+    fallback = 7 + seed
+    src = program(
+        f"    print_line(unwrap_or(Opt::None, {fallback}_u32));\n"
+        f"    return 0_u32;\n", OPT_DECL + UNWRAP)
+    return src, expected(f"{fallback}\n")
+
+
+family("enum_payload_none", 9, _enum_payload_none)
+
+
+def _enum_payload_match_local(seed: int) -> tuple:
+    # An owned local: construct, match, drop — the full ownership shape.
+    v = seed + 11
+    src = program(
+        f"    let o: Opt = Opt::Some({v}_u32);\n"
+        f"    let r: u32 = match o {{\n"
+        f"        Opt::None => {{ 0_u32 }}\n"
+        f"        Opt::Some(x) => {{ x * 2_u32 }}\n"
+        f"    }};\n"
+        f"    drop(o);\n"
+        f"    print_line(r);\n"
+        f"    return 0_u32;\n", OPT_DECL)
+    return src, expected(f"{v * 2}\n")
+
+
+family("enum_payload_match_local", 9, _enum_payload_match_local)
+
+
+MAKE_OPT = """fn make(v: u32) -> Opt effects { panic } {
+    return Opt::Some(v);
+}
+"""
+
+
+def _enum_payload_return(seed: int) -> tuple:
+    v = seed * 8 + 3
+    src = program(
+        f"    let o: Opt = make({v}_u32);\n"
+        f"    let r: u32 = match o {{\n"
+        f"        Opt::None => {{ 1_u32 }}\n"
+        f"        Opt::Some(x) => {{ x }}\n"
+        f"    }};\n"
+        f"    drop(o);\n"
+        f"    print_line(r);\n"
+        f"    return 0_u32;\n", OPT_DECL + MAKE_OPT)
+    return src, expected(f"{v}\n")
+
+
+family("enum_payload_return", 9, _enum_payload_return)
+
+
+def _enum_payload_guard(seed: int) -> tuple:
+    # A guarded arm: Some(x) with a threshold guard — values above the
+    # threshold take the guarded arm, the rest fall through.
+    v = seed * 400 + 20
+    arm = v + 1 if v > 1000 else v
+    src = program(
+        f"    let o: Opt = Opt::Some({v}_u32);\n"
+        f"    let r: u32 = match o {{\n"
+        f"        Opt::None => {{ 0_u32 }}\n"
+        f"        Opt::Some(x) if (x > 1000_u32) => {{ x + 1_u32 }}\n"
+        f"        Opt::Some(x) => {{ x }}\n"
+        f"    }};\n"
+        f"    drop(o);\n"
+        f"    print_line(r);\n"
+        f"    return 0_u32;\n", OPT_DECL)
+    return src, expected(f"{arm}\n")
+
+
+family("enum_payload_guard", 9, _enum_payload_guard)
+
+
+# ---------------------------------------------------------------------------
+# Function pointers and closures (the constructs this wave added)
+# ---------------------------------------------------------------------------
+
+ADD_SUB = """fn add(a: u32, b: u32) -> u32 effects { panic } {
+    return a + b;
+}
+
+fn sub(a: u32, b: u32) -> u32 effects { panic } {
+    return a - b;
+}
+"""
+
+
+def _fnptr_value(seed: int) -> tuple:
+    a, b = seed + 10, seed + 3
+    src = program(
+        f"    let f: fn(u32, u32) -> u32 effects {{ panic }} = add;\n"
+        f"    print_line(f({a}_u32, {b}_u32));\n"
+        f"    return 0_u32;\n", ADD_SUB)
+    return src, expected(f"{a + b}\n")
+
+
+family("fnptr_value", 9, _fnptr_value)
+
+
+def _fnptr_reassign(seed: int) -> tuple:
+    a, b = 40 + seed, seed + 6
+    src = program(
+        f"    let mut f: fn(u32, u32) -> u32 effects {{ panic }} = add;\n"
+        f"    print_line(f({a}_u32, {b}_u32));\n"
+        f"    f = sub;\n"
+        f"    print_line(f({a}_u32, {b}_u32));\n"
+        f"    return 0_u32;\n", ADD_SUB)
+    return src, expected(f"{a + b}\n{a - b}\n")
+
+
+family("fnptr_reassign", 9, _fnptr_reassign)
+
+
+APPLY = """fn apply(f: fn(u32, u32) -> u32 effects { panic }, a: u32, b: u32) -> u32 effects { panic } {
+    return f(a, b);
+}
+"""
+
+
+def _fnptr_param(seed: int) -> tuple:
+    # a stays above b so the checked sub never underflows.
+    a, b = seed * 3 + 12, seed + 5
+    src = program(
+        f"    print_line(apply(add, {a}_u32, {b}_u32));\n"
+        f"    print_line(apply(sub, {a}_u32, {b}_u32));\n"
+        f"    return 0_u32;\n", ADD_SUB + APPLY)
+    return src, expected(f"{a + b}\n{a - b}\n")
+
+
+family("fnptr_param", 9, _fnptr_param)
+
+
+def _closure_value(seed: int) -> tuple:
+    v = seed * 7 + 1
+    src = program(
+        f"    let f: fn() -> u32 effects {{ panic }} = || {v}_u32 + 1_u32;\n"
+        f"    print_line(f());\n"
+        f"    let g: fn() -> u32 effects {{ panic }} = || {v}_u32 * 2_u32;\n"
+        f"    print_line(g());\n"
+        f"    return 0_u32;\n")
+    return src, expected(f"{v + 1}\n{v * 2}\n")
+
+
+family("closure_value", 9, _closure_value)
+
+
+def _closure_capture_gate(seed: int) -> tuple:
+    # Capturing closures gate honestly (no env-carrying value shape).
+    src = ("extern fn tty_write_char(c: u32) -> u32 effects { panic };\n"
+           "fn main() -> u32 effects { panic } {\n"
+           f"    let v: u32 = {seed + 1}_u32;\n"
+           "    let f: fn() -> u32 effects { panic } = || v + 1_u32;\n"
+           "    return 0_u32;\n"
+           "}\n")
+    return src, {"mode": "compile-fail", "diag": "construct cannot be lowered"}
+
+
+family("closure_capture_gate", 3, _closure_capture_gate)
+
+
+# ---------------------------------------------------------------------------
 # Negative rows: honest diagnostics, no object, nonzero exit
 # ---------------------------------------------------------------------------
 
@@ -777,18 +1158,13 @@ def negative(name: str, variants: list, diag: str) -> None:
     NEGATIVES.append((name, variants, diag))
 
 
-negative("neg_tuple_literal",
-         ["fn main() -> u32 effects { panic } {\n    let t: (u32, u32) = (1_u32, 2_u32);\n    return 0_u32;\n}\n"],
-         "tuple")
+
 
 negative("neg_array_literal",
          ["fn main() -> u32 effects { panic } {\n    let a: [u32] = [1_u32, 2_u32, 3_u32];\n    return 0_u32;\n}\n"],
          "unsized")
 
-negative("neg_struct_param",
-         ["#[copy]\nstruct S { v: u32 }\n\nfn get(s: S) -> u32 effects { panic } {\n    return s.v;\n}\n\n"
-          "fn main() -> u32 effects { panic } {\n    return get(S { v: 1_u32 });\n}\n"],
-         "construct cannot be lowered")
+
 
 negative("neg_deref_unsafe",
          ["fn main() -> u32 effects { panic } {\n    let x: u32 = 5_u32;\n"

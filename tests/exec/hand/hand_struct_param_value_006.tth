@@ -1,0 +1,30 @@
+// name: hand_struct_param_value_006
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "12\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+#[copy]
+struct S { v: u32 }
+
+fn get(s: S) -> u32 effects { panic } {
+    return s.v;
+}
+
+fn main() -> u32 effects { panic } {
+    print_line(get(S { v: 12_u32 }));
+    return 0_u32;
+}

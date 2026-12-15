@@ -249,6 +249,10 @@ auto check_call_expression(TypeCheckState& state, const ast::Expr& expr, const T
 auto check_method_call_expression(TypeCheckState& state, const ast::Expr& expr, const Type* expected) noexcept -> Type*;
 auto check_field_expression(TypeCheckState& state, const ast::Expr& expr) noexcept -> Type*;
 auto check_index_expression(TypeCheckState& state, const ast::Expr& expr) noexcept -> Type*;
+
+// Types one payload-variant construction call (defined in typecheck_variant.cpp).
+[[nodiscard]] auto check_variant_construction(TypeCheckState& state, const ast::Expr& expr,
+                                              const ast::Expr* callee) noexcept -> Type*;
 [[nodiscard]] auto resolve_value_name(TypeCheckState& state, std::uint32_t name_id,
                                       const core::SourceRange& range) noexcept -> Type*;
 [[nodiscard]] auto resolve_qualified_variant(TypeCheckState& state, std::uint32_t name_id,

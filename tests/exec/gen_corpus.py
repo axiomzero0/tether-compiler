@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from families import FAMILIES, NEGATIVES, PRELUDE  # noqa: E402
 from fuzz import gen_mutation, gen_valid  # noqa: E402
 
-HAND_TOTAL = 500
+HAND_TOTAL = 600
 FUZZ_VALID = 7500
 FUZZ_ROBUST = 1500
 

@@ -1,0 +1,9 @@
+// name: hand_closure_capture_gate_006
+// mode: compile-fail
+// expect-diag: construct cannot be lowered
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+fn main() -> u32 effects { panic } {
+    let v: u32 = 7_u32;
+    let f: fn() -> u32 effects { panic } = || v + 1_u32;
+    return 0_u32;
+}

@@ -43,144 +43,15 @@ constexpr const char* k_borrow_methods[] = {
     "borrow", "borrow_mut", "reborrow", "reborrow_mut",
 };
 
-constexpr std::uint64_t k_literal_base_shift_mask = 0xFFU;
 
 // Integer suffix bit widths select the typed constant kinds below; the tiers
 // come from lexer::suffix_bit_width.
-constexpr std::uint32_t k_suffix_width_8 = 8U;
-constexpr std::uint32_t k_suffix_width_16 = 16U;
-constexpr std::uint32_t k_suffix_width_32 = 32U;
-
-// CEP:WHAT: Resolves a literal kind field in the base|suffix<<8 encoding of sema::names.hpp.
-// CEP:WHY: The parser convention for literal kinds is shared with sema::names.hpp; lowering must decode the same field sema types so every literal lands on one TIR type.
-// CEP:STATUS: complete
-// CEP:FAILURE: returns false when the base or suffix matches no convention; callers emit type_no_inference.
-// CEP:ASSUMES: the literal base rides the low byte and the suffix id rides bits 8 and above.
-// CEP:COST: O(1).
-// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp literal cases.
-// CEP:ID: TIR-131
-[[nodiscard]] auto decode_literal_kind(std::uint32_t literal_kind,
-                                       sema::TypeKind* direct_kind) noexcept -> bool {
-    // Every producer encodes literal kinds as base | suffix << 8 (parser and
-    // programmatic builders alike); unsuffixed numerics stay context-typed.
-    const std::uint32_t base = literal_kind & k_literal_base_shift_mask;
-    const std::uint32_t suffix = sema::builtin::literal_suffix(literal_kind);
-    switch (base) {
-    case sema::builtin::kLiteralBaseTrue:
-    case sema::builtin::kLiteralBaseFalse:
-        *direct_kind = sema::TypeKind::bool_;
-        return true;
-    case sema::builtin::kLiteralBaseChar:
-        *direct_kind = sema::TypeKind::char_;
-        return true;
-    case sema::builtin::kLiteralBaseInteger:
-    case sema::builtin::kLiteralBaseFloat: {
-        const auto suffix_kind = static_cast<lexer::LiteralSuffix>(suffix);
-        if (suffix_kind == lexer::LiteralSuffix::none) {
-            return false;
-        }
-        if (lexer::suffix_is_floating(suffix_kind)) {
-            *direct_kind =
-                suffix_kind == lexer::LiteralSuffix::f64 ? sema::TypeKind::f64 : sema::TypeKind::f32;
-            return true;
-        }
-        const std::uint8_t width = lexer::suffix_bit_width(suffix_kind);
-        const bool is_signed = lexer::suffix_is_signed(suffix_kind);
-        switch (width) {
-        case k_suffix_width_8:
-            *direct_kind = is_signed ? sema::TypeKind::i8 : sema::TypeKind::u8;
-            return true;
-        case k_suffix_width_16:
-            *direct_kind = is_signed ? sema::TypeKind::i16 : sema::TypeKind::u16;
-            return true;
-        case k_suffix_width_32:
-            *direct_kind = is_signed ? sema::TypeKind::i32 : sema::TypeKind::u32;
-            return true;
-        default:
-            *direct_kind = is_signed ? (suffix_kind == lexer::LiteralSuffix::isize
-                                            ? sema::TypeKind::isize : sema::TypeKind::i64)
-                                     : (suffix_kind == lexer::LiteralSuffix::usize
-                                            ? sema::TypeKind::usize : sema::TypeKind::u64);
-            return true;
-        }
-    }
-    default:
-        return false;
-    }
-}
 
 }
 
 // ---------------------------------------------------------------------------
 // Literal and identifier lowering.
 // ---------------------------------------------------------------------------
-
-// CEP:WHAT: Reinterprets a double's bits as u64 for a const_float instruction without violating strict aliasing.
-// CEP:WHY: TIR stores float constants in the shared const_bits field; memcpy is the defined way to move the bit pattern.
-// CEP:STATUS: complete
-// CEP:FAILURE: none.
-// CEP:ASSUMES: sizeof(double) >= sizeof(u64) on the host; only the first 8 bytes are copied.
-// CEP:COST: O(1).
-// CEP:EVIDENCE: tests/unit/codegen/codegen_test.cpp float constant case.
-// CEP:ID: TIR-132
-static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
-                        std::size_t bytes) noexcept -> void {
-    __builtin_memcpy(out_bits, value, bytes < sizeof(double) ? bytes : sizeof(double));
-}
-
-// CEP:WHAT: Lowers a scalar literal to its constant instruction, honoring both literal-kind encodings.
-// CEP:WHY: Integer, float, bool, and char constants feed every arithmetic and comparison test; the encoding must not change the emitted constant.
-// CEP:STATUS: complete
-// CEP:FAILURE: kind matching no convention emits type_no_inference and returns kind error.
-// CEP:ASSUMES: integer values ride integer_value, floats ride float_value, chars ride char_value.
-// CEP:COST: O(1) instructions.
-// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp literal and arithmetic cases.
-// CEP:ID: TIR-134
-[[nodiscard]] auto TirBuilder::FunctionState::lower_literal(const ast::Expr& expr,
-                                                            const TirType& expected) noexcept
-    -> ExprResult {
-    ExprResult result{};
-    sema::TypeKind kind = sema::TypeKind::unit;
-    bool kind_known = false;
-    if (!decode_literal_kind(expr.literal_kind, &kind)) {
-        if (expr.literal_kind == 0U && expected.kind != sema::TypeKind::unit) {
-            kind = expected.kind;
-            kind_known = true;
-        }
-    } else {
-        kind_known = kind_is_scalar(kind);
-    }
-    if (!kind_known) {
-        fail(core::DiagId::type_no_inference, expr.range);
-        result.type.kind = sema::TypeKind::error;
-        return result;
-    }
-    TirType type{};
-    type.kind = kind;
-    result.type = type;
-    result.is_void = false;
-    if (kind == sema::TypeKind::bool_) {
-        result.value = emit_const_bool(
-            sema::builtin::literal_base(expr.literal_kind) == sema::builtin::kLiteralBaseTrue);
-    } else if (kind == sema::TypeKind::f32 || kind == sema::TypeKind::f64) {
-        TirInstruction* instruction = make_instr();
-        if (instruction != nullptr) {
-            instruction->opcode = TirOpcode::const_float;
-            instruction->result = fresh_value(type);
-            const double float_value = expr.float_value;
-            std::uint64_t bits = 0;
-            memcpy_bits(&bits, &float_value, sizeof(bits));
-            instruction->const_bits = bits;
-            append(instruction);
-            result.value = instruction->result;
-        }
-    } else if (kind == sema::TypeKind::char_) {
-        result.value = emit_const_int(expr.char_value, type);
-    } else {
-        result.value = emit_const_int(expr.integer_value, type);
-    }
-    return result;
-}
 
 // CEP:WHAT: Lowers an identifier or path expression to its binding's value, loading cell-backed bindings, reusing direct values, and materializing qualified payload-less enum-variant values (Enum::Variant) as discriminant constants of the enum's type.
 // CEP:WHY: Name reads are the leaf of most expressions; mutable bindings live in entry cells while immutable ones carry their value directly, and both resolve through one binding table; a qualified variant value has no binding, so the joined id resolves against the module's enum table and lowers to the declared discriminant (TTH-003 section 8.3), the same constant the match chain compares against.
@@ -195,6 +66,22 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     ExprResult result{};
     Binding* binding = find_binding(expr.name_id);
     if (binding == nullptr) {
+        // A function name in value position is a function-pointer constant:
+        // sema typed it as the function's signature, and the value names
+        // the module function itself.
+        const FunctionEntry* fn_entry = find_function(expr.name_id);
+        if (fn_entry != nullptr && !entry_is_generic_original(*fn_entry)
+            && fn_entry->module_index >= 0) {
+            TirType fn_type{};
+            fn_type.kind = sema::TypeKind::fn_ptr;
+            const TirValue value = emit_const_fn_ptr(
+                static_cast<std::uint32_t>(fn_entry->module_index), fn_type);
+            ExprResult fn_result{};
+            fn_result.type = fn_type;
+            fn_result.value = value;
+            fn_result.is_void = false;
+            return fn_result;
+        }
         // A qualified variant value (Enum::Variant) has no binding: sema typed
         // it as the enum's nominal, so resolve the joined id against the
         // module's enum table and materialize the declared discriminant.
@@ -247,6 +134,39 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
             result.type.kind = sema::TypeKind::error;
             return result;
         }
+        // A payload-carrying enum's payload-less variant still constructs
+        // the TAGGED value: the enum's type is the aggregate, so the bare
+        // discriminant would type-mismatch every boundary. The aggregate
+        // cell stores the discriminant and leaves the payload region
+        // untouched.
+        bool enum_carries_payload = false;
+        for (const EnumEntry& candidate : enums) {
+            if (candidate.name_id != enum_type.name_id) {
+                continue;
+            }
+            for (const EnumVariantEntry& variant : candidate.variants) {
+                if (variant.has_payload) {
+                    enum_carries_payload = true;
+                    break;
+                }
+            }
+            break;
+        }
+        if (enum_carries_payload) {
+            const TirType aggregate = enum_aggregate_type(enum_type.name_id);
+            if (aggregate.kind == sema::TypeKind::struct_) {
+                const TirValue cell = emit_alloca(aggregate, 0U);
+                TirType discriminant_type{};
+                discriminant_type.kind = sema::TypeKind::i32;
+                const TirValue value = emit_const_int(discriminant, discriminant_type);
+                emit_store(cell, value, 0U, 0U);
+                result.type = aggregate;
+                result.value = cell;
+                result.is_void = false;
+                result.is_place = true;
+                return result;
+            }
+        }
         result.type = enum_type;
         result.value = emit_const_int(discriminant, enum_type);
         result.is_void = false;
@@ -255,13 +175,15 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     result.type = binding->type;
     if (binding->direct) {
         result.value = binding->value;
-    } else if (binding->type.kind == sema::TypeKind::struct_) {
-        // Struct-typed results are places (cells) in the TIR value protocol:
-        // there is no inline aggregate SSA value, so the read hands out the
-        // cell itself. Whole-binding copies go through the let and assignment
-        // paths, which own the aggregate load and store; loading here would
-        // hand consumers a %P aggregate with no cell to store it into.
+    } else if (is_aggregate_kind(binding->type.kind)) {
+        // Aggregate-typed results are places (cells) in the TIR value
+        // protocol: whole-binding reads hand out the cell itself, and
+        // boundary consumers load it through materialize_value. Copies go
+        // through the let and assignment paths, which own the aggregate
+        // load and store; loading here would hand consumers a %P aggregate
+        // with no cell to store it into.
         result.value = binding->value;
+        result.is_place = true;
     } else {
         result.value = emit_load(binding->value, binding->type, 0);
     }
@@ -318,6 +240,7 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     result.type = struct_type;
     result.value = cell;
     result.is_void = false;
+    result.is_place = true;
     return result;
 }
 
@@ -509,6 +432,17 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     {
         const FunctionEntry* callee = find_function(expr.callee->name_id);
         if (callee == nullptr) {
+            // Payload-variant construction: a qualified variant name in
+            // call position with a payload constructs the tagged value.
+            if (ExprResult constructed = lower_variant_construction(expr);
+                !constructed.is_void) {
+                return constructed;
+            }
+            // Indirect call: the callee name binds a fn-pointer value.
+            if (Binding* fn_binding = find_binding(expr.callee->name_id);
+                fn_binding != nullptr && fn_binding->type.kind == sema::TypeKind::fn_ptr) {
+                return lower_indirect_call(expr, *fn_binding);
+            }
             return lower_intrinsic_call(expr, resolve_text(expr.callee->name_id));
         }
         if (entry_is_generic_original(*callee)) {
@@ -557,20 +491,20 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
         return error;
     }
     for (std::uint32_t index = 0; index < expr.arg_count; ++index) {
-        // Aggregate-by-value parameters gate at lowering: the 0.1 call
-        // protocol passes scalars and pointers on the value stack, and a
-        // struct-typed argument would hand the callee a cell pointer under a
-        // struct value type — an invalid load the LLVM verifier rejects
-        // downstream. Field access on locals, literals in bindings, and
-        // mutations are the supported 0.1 aggregate surface.
-        if (callee_param_types[index].kind == sema::TypeKind::struct_) {
+        // Aggregate-by-value arguments materialize through the place
+        // protocol: a literal or whole-binding argument is a cell, so it
+        // loads its contents, and a call-result argument already carries
+        // the inline aggregate value. Either way the callee receives the
+        // value, and the LLVM aggregate ABI carries it.
+        const ExprResult arg = lower_expr_at(*expr.args[index], callee_param_types[index]);
+        const TirValue materialized = materialize_value(arg);
+        if (materialized.id == 0U) {
             fail(core::DiagId::lower_unsupported_construct, expr.range);
             ExprResult error{};
             error.type.kind = sema::TypeKind::error;
             return error;
         }
-        const ExprResult arg = lower_expr_at(*expr.args[index], callee_param_types[index]);
-        new (args + index) TirValue{arg.value};
+        new (args + index) TirValue{materialized};
     }
     ExprResult result{};
     result.type = callee_return_type;
@@ -696,13 +630,25 @@ static auto memcpy_bits(std::uint64_t* out_bits, const double* value,
     }
     std::uint32_t slot = 0U;
     if (has_self_param) {
-        new (args + slot) TirValue{receiver.value};
+        const TirValue materialized_receiver = materialize_value(receiver);
+        if (materialized_receiver.id == 0U) {
+            ExprResult error{};
+            error.type.kind = sema::TypeKind::error;
+            return error;
+        }
+        new (args + slot) TirValue{materialized_receiver};
         slot += 1U;
     }
     for (std::uint32_t index = 0U; index < explicit_count; index += 1U) {
         const ExprResult arg = lower_expr_at(*expr.args[index],
                                              callee_param_types[slot]);
-        new (args + slot) TirValue{arg.value};
+        const TirValue materialized_arg = materialize_value(arg);
+        if (materialized_arg.id == 0U) {
+            ExprResult error{};
+            error.type.kind = sema::TypeKind::error;
+            return error;
+        }
+        new (args + slot) TirValue{materialized_arg};
         slot += 1U;
     }
     ExprResult result{};

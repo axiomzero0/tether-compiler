@@ -128,6 +128,35 @@ struct MatchArmView {
 // CEP:COST: O(arms) blocks plus the merge.
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp match cases; conformance positive case.
 // CEP:ID: TIR-153
+// CEP:WHAT: Binds one variant payload pattern component as a direct load from the enum aggregate's payload region.
+// CEP:WHY: Payload arms introduce their binding where the arm is entered — before guards, which may reference it — and the binding stays a direct scalar value load (TTH-003 tagged unions).
+// CEP:STATUS: complete
+// CEP:FAILURE: a failed load leaves the binding unregistered; the body then reports the name.
+// CEP:ASSUMES: the scrutinee cell is dominated by the current block; the pattern component is a plain binding.
+// CEP:COST: one load.
+// CEP:EVIDENCE: the guarded payload-enum execution rows of tests/exec/hand/.
+// CEP:ID: TIR-203
+auto TirBuilder::FunctionState::bind_variant_payload(TirValue scrutinee_cell,
+                                                     const EnumVariantEntry& variant,
+                                                     const ast::Pattern& binding_pattern,
+                                                     std::uint64_t payload_offset) noexcept
+    -> void {
+    Binding binding{};
+    binding.name_id = binding_pattern.name_id;
+    binding.type = variant.payload_type;
+    binding.direct = true;
+    binding.value = emit_load(scrutinee_cell, variant.payload_type, payload_offset);
+    scopes.back().bindings.push_back(binding);
+}
+
+// CEP:ID: TIR-212
+// CEP:WHAT: Lowers one match expression: scalar enums compare whole discriminant values, payload enums load the discriminant once and compare per arm with payload bindings (guard-visible), literals compare directly, and arm values join through the result-cell protocol.
+// CEP:WHY: The match is the enum decision surface; payload arms bind loads from the tagged layout's payload region before guards run so guards can reference the bound value.
+// CEP:STATUS: complete
+// CEP:FAILURE: non-place aggregate scrutinees, unsupported patterns, and unknown variants emit lower_unsupported_construct.
+// CEP:ASSUMES: sema checked exhaustiveness, arm types, and guard shapes; scrutinee aggregates lower to cells.
+// CEP:COST: O(arms x pattern size) plus one comparison per arm.
+// CEP:EVIDENCE: the enum and payload-enum match rows of tests/exec/hand/.
 [[nodiscard]] auto TirBuilder::FunctionState::lower_match(const ast::Expr& expr) noexcept
     -> ExprResult {
     if (expr.lhs == nullptr) {
@@ -138,6 +167,21 @@ struct MatchArmView {
         return lower_unsupported(expr);
     }
     const ExprResult scrutinee = lower_expr_at(*expr.lhs, TirType{});
+    // Payload enums match through their minted aggregate: the scrutinee is
+    // a cell, the discriminant loads once at offset zero, and payload arms
+    // bind loads from the payload region. Payload-less enums keep the
+    // scalar discriminant-value path below.
+    const EnumLayout* enum_layout = scrutinee.type.kind == sema::TypeKind::struct_
+        ? enum_layout_of(scrutinee.type.name_id) : nullptr;
+    if (enum_layout != nullptr && !scrutinee.is_place) {
+        return lower_unsupported(expr);
+    }
+    TirValue enum_discriminant{};
+    if (enum_layout != nullptr) {
+        TirType discriminant_type{};
+        discriminant_type.kind = sema::TypeKind::i32;
+        enum_discriminant = emit_load(scrutinee.value, discriminant_type, 0U);
+    }
     const std::uint32_t merge_block = new_block();
     TirValue cell{};
     TirType cell_type{};
@@ -158,11 +202,70 @@ struct MatchArmView {
         std::uint32_t chain_block = new_block();
         push_scope();
         const ast::Pattern& pattern = *arm.pattern;
+        const bool payload_arm = enum_layout != nullptr
+            && pattern.kind == ast::NodeKind::pattern_path
+            && pattern.field_count == 1U
+            && pattern.fields != nullptr && pattern.fields[0] != nullptr
+            && pattern.fields[0]->kind == ast::NodeKind::pattern_binding;
         if (pattern.kind == ast::NodeKind::pattern_wildcard ||
             pattern.kind == ast::NodeKind::pattern_binding) {
             body_block = new_block();
             if (!current_terminated) {
                 emit_br(body_block);
+            }
+        } else if (payload_arm) {
+            // Payload variant arm: compare the loaded discriminant, then
+            // bind the payload load in the body.
+            const EnumEntry* enum_entry = nullptr;
+            for (const EnumEntry& candidate : enums) {
+                if (candidate.name_id == enum_layout->enum_name_id) {
+                    enum_entry = &candidate;
+                    break;
+                }
+            }
+            const EnumVariantEntry* variant = nullptr;
+            if (enum_entry != nullptr) {
+                for (const EnumVariantEntry& candidate : enum_entry->variants) {
+                    if (candidate.name_id == pattern.name_id && candidate.has_payload) {
+                        variant = &candidate;
+                        break;
+                    }
+                }
+            }
+            if (variant == nullptr) {
+                pop_scope();
+                return lower_unsupported(expr);
+            }
+            TirType discriminant_type{};
+            discriminant_type.kind = sema::TypeKind::i32;
+            const TirValue constant = emit_const_int(variant->discriminant, discriminant_type);
+            const TirValue equals =
+                emit_binary(TirOpcode::cmp_eq, enum_discriminant, constant, bool_type());
+            // The guard block is created BEFORE the body: TIR blocks emit in
+            // id order and values must be defined before use, and the
+            // payload binding (emitted in the guard) flows into the body.
+            std::uint32_t guard_block = 0U;
+            if (arm.guard != nullptr) {
+                guard_block = new_block();
+            }
+            body_block = new_block();
+            if (arm.guard != nullptr) {
+                emit_cond_branch(equals, guard_block, chain_block);
+                switch_to(guard_block);
+                // The payload binding lands BEFORE the guard: guards may
+                // reference the bound value, and the binding lives in the
+                // arm's scope, so the body sees it too.
+                bind_variant_payload(scrutinee.value, *variant, *pattern.fields[0],
+                                     enum_layout->payload_offset);
+                const ExprResult guard = lower_expr(*arm.guard, bool_type());
+                if (!current_terminated) {
+                    emit_cond_branch(guard.value, body_block, chain_block);
+                }
+            } else {
+                emit_cond_branch(equals, body_block, chain_block);
+                switch_to(body_block);
+                bind_variant_payload(scrutinee.value, *variant, *pattern.fields[0],
+                                     enum_layout->payload_offset);
             }
         } else if (pattern.kind == ast::NodeKind::pattern_literal) {
             const TirValue constant = match_pattern_constant(pattern, scrutinee.type);
@@ -180,21 +283,28 @@ struct MatchArmView {
             } else {
                 emit_cond_branch(equals, body_block, chain_block);
             }
-        } else if (pattern.kind == ast::NodeKind::pattern_path && pattern.field_count == 0U) {
+        } else if (pattern.kind == ast::NodeKind::pattern_path
+                   && pattern.field_count == 0U) {
             // Payload-less variant arms compare the scrutinee against the
-            // declared discriminant of the named variant (TTH-003 section 8.3).
-            // Payload-bearing variant arms stay unsupported: 0.1 TIR has no
-            // tagged-union payload layout, so they gate honestly below.
+            // declared discriminant of the named variant (TTH-003 section
+            // 8.3). Aggregate scrutinees compare the loaded discriminant.
             std::uint64_t discriminant = 0U;
-            if (scrutinee.type.kind != sema::TypeKind::enum_
-                || !enum_variant_discriminant(scrutinee.type.name_id, pattern.name_id,
-                                              discriminant)) {
+            const std::uint32_t enum_id = enum_layout != nullptr
+                ? enum_layout->enum_name_id : scrutinee.type.name_id;
+            if ((enum_layout == nullptr && scrutinee.type.kind != sema::TypeKind::enum_)
+                || !enum_variant_discriminant(enum_id, pattern.name_id, discriminant)) {
                 pop_scope();
                 return lower_unsupported(expr);
             }
-            const TirValue constant = emit_const_int(discriminant, scrutinee.type);
+            TirType discriminant_type = scrutinee.type;
+            if (enum_layout != nullptr) {
+                discriminant_type.kind = sema::TypeKind::i32;
+            }
+            const TirValue constant = emit_const_int(discriminant, discriminant_type);
+            const TirValue compared = enum_layout != nullptr ? enum_discriminant
+                                                             : scrutinee.value;
             const TirValue equals =
-                emit_binary(TirOpcode::cmp_eq, scrutinee.value, constant, bool_type());
+                emit_binary(TirOpcode::cmp_eq, compared, constant, bool_type());
             body_block = new_block();
             if (arm.guard != nullptr) {
                 const std::uint32_t guard_block = new_block();
@@ -216,10 +326,11 @@ struct MatchArmView {
             Binding binding{};
             binding.name_id = pattern.name_id;
             binding.type = scrutinee.type;
-            binding.direct = true;
+            binding.direct = enum_layout == nullptr;
             binding.value = scrutinee.value;
             scopes.back().bindings.push_back(binding);
         }
+
         ExprResult arm_result = lower_expr(*arm.body, TirType{});
         pop_scope();
         store_join_value(arm_result, cell, has_cell, cell_type, has_type, expr.range);
@@ -336,27 +447,31 @@ auto TirBuilder::FunctionState::lower_var_decl(const ast::VarDecl& var) noexcept
     Binding binding{};
     binding.name_id = var.name_id;
     binding.type = declared;
-    if (declared.kind == sema::TypeKind::struct_) {
-        // Struct-typed bindings are cell-backed places under the aggregate
-        // value protocol. A struct-literal initializer already allocated its
+    if (is_aggregate_kind(declared.kind)) {
+        // Aggregate-typed bindings are cell-backed places under the
+        // aggregate value protocol. A literal initializer already allocated its
         // cell, so the binding adopts it — an alloca plus store here would
         // wrap the cell's ADDRESS as the aggregate's field bits and every
-        // later field access would read pointer garbage. Any other
-        // whole-binding initializer is a cell reference, copied through one
-        // aggregate load plus one store so the binding owns fresh storage.
+        // later field access would read pointer garbage. A place-typed
+        // initializer (a whole-binding read) is a cell reference, copied
+        // through one aggregate load plus one store; a value initializer (a
+        // call returning an aggregate) stores its inline value. Either way
+        // the binding owns fresh storage.
         binding.direct = false;
         const bool literal_init = var.initializer != nullptr
-            && var.initializer->kind == ast::NodeKind::expr_struct
+            && (var.initializer->kind == ast::NodeKind::expr_struct
+                || var.initializer->kind == ast::NodeKind::expr_tuple
+                || var.initializer->kind == ast::NodeKind::expr_array)
             && !initializer.is_void && initializer.value.id != 0U;
         if (literal_init) {
             binding.value = initializer.value;
+        } else if (initializer.is_void || initializer.value.id == 0U) {
+            binding.value = emit_alloca(declared, 0);
         } else {
             binding.value = emit_alloca(declared, 0);
-            if (!initializer.is_void && initializer.value.id != 0U) {
-                const TirValue contents = emit_load(initializer.value, declared, 0);
-                if (contents.id != 0U) {
-                    emit_store(binding.value, contents, 0, 0);
-                }
+            const TirValue stored = materialize_value(initializer);
+            if (stored.id != 0U) {
+                emit_store(binding.value, stored, 0, 0);
             }
         }
     } else if (var.is_mut) {

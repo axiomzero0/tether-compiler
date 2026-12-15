@@ -1,0 +1,35 @@
+// name: hand_fnptr_param_001
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "21\n9\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+fn add(a: u32, b: u32) -> u32 effects { panic } {
+    return a + b;
+}
+
+fn sub(a: u32, b: u32) -> u32 effects { panic } {
+    return a - b;
+}
+fn apply(f: fn(u32, u32) -> u32 effects { panic }, a: u32, b: u32) -> u32 effects { panic } {
+    return f(a, b);
+}
+
+fn main() -> u32 effects { panic } {
+    print_line(apply(add, 15_u32, 6_u32));
+    print_line(apply(sub, 15_u32, 6_u32));
+    return 0_u32;
+}

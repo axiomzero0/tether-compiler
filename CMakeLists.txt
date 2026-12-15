@@ -89,6 +89,7 @@ add_library(tether_lib STATIC
     cold/sema/typecheck_types.cpp
     cold/sema/typecheck_expr.cpp
     cold/sema/typecheck_call.cpp
+    cold/sema/typecheck_variant.cpp
     cold/sema/typecheck_decl.cpp
     cold/sema/typecheck_pattern.cpp
     cold/sema/borrow.cpp
@@ -96,6 +97,7 @@ add_library(tether_lib STATIC
     cold/sema/borrow_walk_expr.cpp
     cold/sema/multifile.cpp
     cold/ir/tir_build.cpp
+    cold/ir/tir_build_values2.cpp
     cold/ir/tir_build_decl.cpp
     cold/ir/tir_build_expr.cpp
     cold/ir/tir_build_value.cpp

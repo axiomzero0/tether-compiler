@@ -17,6 +17,10 @@
 #include <vector>
 
 namespace tether::ir {
+
+// Defined in tir_build_generic.cpp: structural TIR equality for instance dedupe.
+[[nodiscard]] auto tir_types_equal(const TirType& left, const TirType& right) noexcept -> bool;
+
 namespace {
 
 // Statement-level classifier replacing ast::is_expression, whose definition is
@@ -227,6 +231,30 @@ auto TirBuilder::FunctionState::append_to(std::uint32_t block,
 // CEP:ASSUMES: the pointer is parameter- or block-defined; the offset stays within the pointee layout.
 // CEP:COST: one arena allocation.
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp field and join cases.
+// CEP:WHAT: Materializes one expression result into the value a boundary needs.
+// CEP:WHY: Aggregate results carry two encodings — place results hold a cell address (struct/tuple literals and whole-binding reads), value results hold the inline aggregate (calls returning aggregates) — and every boundary (call arguments, returns, assignments) must receive the VALUE, so place results load their cell contents here while value results pass through unchanged (TTH-003 aggregates, the place protocol).
+// CEP:STATUS: complete
+// CEP:FAILURE: returns the null value when the load fails; callers treat a null argument as an unsupported construct.
+// CEP:ASSUMES: is_place is only ever set on aggregate-typed results whose value names a valid cell.
+// CEP:COST: zero or one load instruction.
+// CEP:EVIDENCE: the struct-parameter and struct-return execution rows of tests/exec/hand/.
+// CEP:ID: TIR-192
+[[nodiscard]] auto TirBuilder::FunctionState::materialize_value(const ExprResult& result) noexcept
+    -> TirValue {
+    if (!result.is_place) {
+        return result.value;
+    }
+    return emit_load(result.value, result.type, 0);
+}
+
+// CEP:ID: TIR-209
+// CEP:WHAT: Emits one load at a fixed byte offset from a cell.
+// CEP:WHY: The offset protocol (const byte offsets from a base cell) serves scalar cells, field reads, and aggregate boundary loads; the dynamic-offset variant (aux value) serves array indexing.
+// CEP:STATUS: complete
+// CEP:FAILURE: arena failure returns the null value.
+// CEP:ASSUMES: the pointer names a live cell; the offset is within the pointed-to aggregate.
+// CEP:COST: one arena allocation.
+// CEP:EVIDENCE: tests/unit/ir/tir_test.cpp binding and field cases.
 [[nodiscard]] auto TirBuilder::FunctionState::emit_load(TirValue pointer, TirType loaded_type,
                                                         std::uint64_t byte_offset) noexcept
     -> TirValue {
@@ -406,8 +434,8 @@ auto TirBuilder::FunctionState::emit_unreachable() noexcept -> void {
 // CEP:ID: TIR-111
 [[nodiscard]] auto TirBuilder::FunctionState::panic_block_for(std::uint64_t reason) noexcept
     -> std::uint32_t {
-    const std::size_t index =
-        reason <= k_panic_shift_excess ? static_cast<std::size_t>(reason - 1U) : 0U;
+    const std::size_t index = reason >= 1U && reason <= k_panic_reason_count
+        ? static_cast<std::size_t>(reason - 1U) : 0U;
     if (!panic_block_used[index]) {
         panic_block_ids[index] = new_block();
         panic_block_used[index] = true;
@@ -424,9 +452,9 @@ auto TirBuilder::FunctionState::emit_unreachable() noexcept -> void {
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp panic-call case.
 // CEP:ID: TIR-112
 auto TirBuilder::FunctionState::append_panic_epilogues() noexcept -> void {
-    constexpr std::uint64_t k_reasons[k_panic_reason_count] = {k_panic_overflow,
-                                                               k_panic_divide_by_zero,
-                                                               k_panic_shift_excess};
+    constexpr std::uint64_t k_reasons[k_panic_reason_count] = {
+        k_panic_overflow, k_panic_divide_by_zero, k_panic_shift_excess,
+        k_panic_index_out_of_bounds};
     TirType reason_type{};
     reason_type.kind = sema::TypeKind::i32;
     TirType unit_type{};
@@ -568,12 +596,72 @@ auto TirBuilder::FunctionState::pop_scope() noexcept -> void {
 // CEP:ASSUMES: the sema type is resolved; scalar name ids survive as-is.
 // CEP:COST: O(1).
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp type-mapping cases.
+// CEP:ID: TIR-210
+// CEP:WHAT: Converts one checked-model type onto its TIR type: tuples mint positional struct entries, payload-carrying enums mint tagged aggregates, arrays and fn pointers carry element and return types.
+// CEP:WHY: Signatures resolved from the checked model (returns, method targets) and TypeExpr-based resolution must agree on one TIR identity for every synthesized shape.
+// CEP:STATUS: complete
+// CEP:FAILURE: arena exhaustion marks arena_failed and returns the error kind.
+// CEP:ASSUMES: the model's aggregates were registered; member types are model-complete.
+// CEP:COST: O(members) with one mint scan for synthesized entries.
+// CEP:EVIDENCE: the tuple, payload-enum, and fn-pointer execution rows of tests/exec/hand/.
 [[nodiscard]] auto TirBuilder::FunctionState::tir_type_from_sema(
     const sema::Type& type) noexcept -> TirType {
     TirType resolved{};
     resolved.kind = type.kind;
     resolved.name_id = type.name_id;
     resolved.array_length = type.array_length;
+    if (type.kind == sema::TypeKind::fn_ptr && type.element != nullptr
+        && resolved.element == nullptr) {
+        TirType* element = arena->make<TirType>();
+        if (element == nullptr) {
+            arena_failed = true;
+            resolved.kind = sema::TypeKind::error;
+            return resolved;
+        }
+        *element = tir_type_from_sema(*type.element);
+        resolved.element = element;
+    }
+    if (type.kind == sema::TypeKind::enum_) {
+        // Payload-carrying enums mint the tagged aggregate; payload-less
+        // enums stay scalar.
+        for (const EnumEntry& candidate : enums) {
+            if (candidate.name_id != type.name_id) {
+                continue;
+            }
+            for (const EnumVariantEntry& variant : candidate.variants) {
+                if (variant.has_payload) {
+                    return enum_aggregate_type(type.name_id);
+                }
+            }
+            break;
+        }
+    }
+    if (type.kind == sema::TypeKind::tuple) {
+        // Tuples mint positional struct entries: sema carries the member
+        // list, and the TIR identity is an anonymous aggregate addressed
+        // by index position.
+        if (type.arg_count == 0U) {
+            resolved.kind = sema::TypeKind::unit;
+            return resolved;
+        }
+        std::vector<TirType> members{};
+        members.reserve(type.arg_count);
+        for (std::uint32_t index = 0U; index < type.arg_count; index += 1U) {
+            const sema::Type* member = type.args != nullptr ? type.args[index] : nullptr;
+            members.push_back(member != nullptr ? tir_type_from_sema(*member) : TirType{});
+        }
+        return mint_tuple_type(members);
+    }
+    if (type.kind == sema::TypeKind::array && type.element != nullptr) {
+        TirType* element = arena->make<TirType>();
+        if (element == nullptr) {
+            arena_failed = true;
+            resolved.kind = sema::TypeKind::error;
+            return resolved;
+        }
+        *element = tir_type_from_sema(*type.element);
+        resolved.element = element;
+    }
     return resolved;
 }
 

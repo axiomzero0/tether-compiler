@@ -532,6 +532,11 @@ auto shape_of_type(BorrowState& state, const ast::TypeExpr* type, std::uint32_t 
         }
         break;
     }
+    case ast::NodeKind::type_fn_ptr:
+        // Function pointers are address-sized values, copy-like raw
+        // pointers: binding them needs no terminal action.
+        shape.kind = kShRawPtr;
+        break;
     case ast::NodeKind::type_ref:
         shape.kind = type->is_mut ? kShRefMut : kShRefShared;
         shape.ref_mut = type->is_mut;

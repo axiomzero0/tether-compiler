@@ -447,8 +447,15 @@ constexpr std::uint32_t k_range_inclusive = tether::parser::expr_flags::k_range_
     if (value != nullptr) {
         const ExprResult result = lower_expr_at(*value, function->return_type);
         if (!result.is_void && result.value.id != 0) {
+            const TirValue returned = materialize_value(result);
+            if (returned.id == 0U) {
+                fail(core::DiagId::lower_unsupported_construct, expr.range);
+                ExprResult error{};
+                error.type.kind = sema::TypeKind::error;
+                return error;
+            }
             run_defers_to(0);
-            emit_return(result.value, true);
+            emit_return(returned, true);
             ExprResult terminated{};
             terminated.type.kind = sema::TypeKind::never;
             terminated.terminated = true;
@@ -540,6 +547,14 @@ auto TirBuilder::FunctionState::resolve_named(std::uint32_t name_id,
     }
     for (const EnumEntry& entry : enums) {
         if (entry.name_id == name_id) {
+            // A payload-carrying enum is a tagged aggregate: values mint the
+            // {discriminant, payload region} layout; payload-less enums stay
+            // scalar (an i32 discriminant value).
+            for (const EnumVariantEntry& variant : entry.variants) {
+                if (variant.has_payload) {
+                    return enum_aggregate_type(name_id);
+                }
+            }
             resolved.kind = sema::TypeKind::enum_;
             resolved.name_id = name_id;
             return resolved;
@@ -651,11 +666,38 @@ auto TirBuilder::FunctionState::resolve_type(const ast::TypeExpr* type_expr) noe
             resolved.element = element;
         }
         return resolved;
-    case ast::NodeKind::type_tuple:
-        resolved.kind = sema::TypeKind::tuple;
-        return resolved;
+    case ast::NodeKind::type_tuple: {
+        if (type_expr->args == nullptr || type_expr->arg_count == 0U) {
+            resolved.kind = sema::TypeKind::unit;
+            return resolved;
+        }
+        // Tuples mint positional struct entries: the TIR identity is an
+        // anonymous aggregate addressed by index, and every aggregate path
+        // (layout, offsets, place protocol, ABI) already runs through the
+        // struct table.
+        std::vector<TirType> members{};
+        members.reserve(type_expr->arg_count);
+        for (std::uint32_t index = 0U; index < type_expr->arg_count; index += 1U) {
+            const ast::TypeExpr* member =
+                type_expr->args[index] != nullptr ? type_expr->args[index] : nullptr;
+            members.push_back(member != nullptr ? resolve_type(member) : TirType{});
+        }
+        return mint_tuple_type(members);
+    }
     case ast::NodeKind::type_fn_ptr:
         resolved.kind = sema::TypeKind::fn_ptr;
+        if (type_expr->element != nullptr) {
+            // The fn type's element is its declared return type: indirect
+            // calls type their result from it.
+            TirType* element = arena->make<TirType>();
+            if (element == nullptr) {
+                arena_failed = true;
+                resolved.kind = sema::TypeKind::error;
+                return resolved;
+            }
+            *element = resolve_type(type_expr->element);
+            resolved.element = element;
+        }
         return resolved;
     case ast::NodeKind::type_unit:
         resolved.kind = sema::TypeKind::unit;

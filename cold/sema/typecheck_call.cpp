@@ -463,6 +463,7 @@ auto check_call_expression(TypeCheckState& state, const ast::Expr& expr, const T
             return check_intrinsic_call(state, expr, name);
         }
         if (const FunctionInfo* function = resolve_function(state, name)) {
+
             check_visible(state, function->visibility, function->module_depth, expr.range);
             check_cross_file_access(state, function->file_id, function->visibility, expr.range);
             const ast::FnDecl* decl = function->decl;
@@ -535,6 +536,12 @@ auto check_call_expression(TypeCheckState& state, const ast::Expr& expr, const T
             check_call_effects(state, function->effects_mask | function->authorities_mask, expr.range);
             return function->return_type;
         }
+    }
+    // Variant construction: a qualified payload-variant name in call
+    // position constructs the tagged value — the argument list types
+    // against the variant's declared payload.
+    if (Type* constructed = check_variant_construction(state, expr, callee)) {
+        return constructed;
     }
     const Type* callee_type = check_expression(state, *callee, nullptr);
     for (std::uint32_t index = 0U; index < expr.arg_count; index += 1U) {
@@ -729,6 +736,19 @@ auto check_index_expression(TypeCheckState& state, const ast::Expr& expr) noexce
     }
     if (object->kind == TypeKind::array || object->kind == TypeKind::slice) {
         return object->element != nullptr ? object->element : state.error_type;
+    }
+    if (object->kind == TypeKind::tuple) {
+        // Tuple components are addressed by a constant index expression:
+        // the position must be an integer literal within the member list.
+        if (index->kind == ast::NodeKind::expr_literal
+            && index->integer_value < object->arg_count
+            && object->args != nullptr) {
+            Type* member = object->args[index->integer_value];
+            if (member != nullptr) {
+                return member;
+            }
+        }
+        return mismatch_diag(state, expr.range);
     }
     return mismatch_diag(state, expr.range);
 }

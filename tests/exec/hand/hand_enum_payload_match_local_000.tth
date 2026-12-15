@@ -1,0 +1,31 @@
+// name: hand_enum_payload_match_local_000
+// mode: run
+// expect-exit: 0
+// expect-stdout-json: "22\n"
+// expect-stderr-json: ""
+extern fn tty_write_char(c: u32) -> u32 effects { panic };
+
+fn print_u32(v: u32) -> u32 effects { panic } {
+    if (v < 10_u32) {
+        return tty_write_char(48_u32 + v);
+    }
+    print_u32(v / 10_u32);
+    return tty_write_char(48_u32 + (v % 10_u32));
+}
+
+fn print_line(v: u32) -> u32 effects { panic } {
+    print_u32(v);
+    return tty_write_char(10_u32);
+}
+enum Opt { None, Some(u32) }
+
+fn main() -> u32 effects { panic } {
+    let o: Opt = Opt::Some(11_u32);
+    let r: u32 = match o {
+        Opt::None => { 0_u32 }
+        Opt::Some(x) => { x * 2_u32 }
+    };
+    drop(o);
+    print_line(r);
+    return 0_u32;
+}

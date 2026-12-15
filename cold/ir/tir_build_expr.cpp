@@ -9,10 +9,13 @@
 // CEP:EVIDENCE: tests/unit/ir/tir_test.cpp arithmetic, unary, assignment, and field cases.
 
 #include "tether/ir/tir.hpp"
+#include "tether/sema/names.hpp"
 
 #include <cstddef>
 
 namespace tether::ir {
+
+
 namespace {
 
 // CEP:WHAT: Maps a binary arithmetic operator and operand kind to opcode and trap reason.
@@ -171,6 +174,14 @@ struct ArithPlan {
         return lower_cast(expr);
     case ast::NodeKind::expr_struct:
         return lower_struct_literal(expr);
+    case ast::NodeKind::expr_tuple:
+        return lower_tuple_literal(expr, expected);
+    case ast::NodeKind::expr_array:
+        return lower_array_literal(expr, expected);
+    case ast::NodeKind::expr_index:
+        return lower_index(expr);
+    case ast::NodeKind::expr_closure:
+        return lower_closure(expr);
     case ast::NodeKind::expr_block:
     case ast::NodeKind::expr_unsafe:
         if (expr.body != nullptr) {
@@ -567,6 +578,80 @@ constexpr std::uint64_t integer_bit_width(sema::TypeKind kind) noexcept {
         return lower_assign_into(binding->value, entry->field_types[field_index],
                                  static_cast<std::uint64_t>(offset), expr);
     }
+    if (expr.lhs->kind == ast::NodeKind::expr_index) {
+        const ast::Expr& base = *expr.lhs->lhs;
+        if (!is_bare_name_expr(base)) {
+            return lower_unsupported(expr);
+        }
+        Binding* binding = find_binding(base.name_id);
+        if (binding == nullptr || !is_aggregate_kind(binding->type.kind)) {
+            return lower_unsupported(expr);
+        }
+        const StructEntry* layout = binding->type.kind == sema::TypeKind::struct_
+            ? find_struct(structs, binding->type.name_id) : nullptr;
+        if (layout != nullptr && layout->field_name_ids.empty()
+            && expr.lhs->rhs != nullptr) {
+            // Tuple component: the position is a source constant, so the
+            // ordinary fixed-offset assignment path applies (compound
+            // operators included).
+            if (expr.lhs->rhs->kind != ast::NodeKind::expr_literal
+                || sema::builtin::literal_base(expr.lhs->rhs->literal_kind)
+                       != sema::builtin::kLiteralBaseInteger
+                || expr.lhs->rhs->integer_value >= layout->field_types.size()) {
+                return lower_unsupported(expr);
+            }
+            const std::uint32_t position =
+                static_cast<std::uint32_t>(expr.lhs->rhs->integer_value);
+            return lower_assign_into(binding->value, layout->field_types[position],
+                                     static_cast<std::uint64_t>(
+                                         layout->field_offsets[position]), expr);
+        }
+        if (binding->type.kind == sema::TypeKind::array
+            && binding->type.element != nullptr && expr.lhs->rhs != nullptr) {
+            // Array element: trap-first bounds check, then a stride-scaled
+            // dynamic store. Compound operators through an index gate with
+            // the honest construct diagnostic (the read-modify-write would
+            // need the same bounds trap twice).
+            const ExprResult index = lower_expr_at(*expr.lhs->rhs, TirType{});
+            if (index.is_void || index.value.id == 0U) {
+                return lower_unsupported(expr);
+            }
+            const TirValue bound = emit_const_int(binding->type.array_length, index.type);
+            const TirValue excess = emit_binary(TirOpcode::cmp_ge, index.value, bound,
+                                                bool_type());
+            if (excess.id == 0U) {
+                return lower_unsupported(expr);
+            }
+            const std::uint32_t panic_block = panic_block_for(k_panic_index_out_of_bounds);
+            const std::uint32_t ok_block = new_block();
+            emit_cond_branch(excess, panic_block, ok_block);
+            switch_to(ok_block);
+            const std::uint64_t stride =
+                tir_type_size(*binding->type.element, structs, 0U);
+            const TirValue stride_value = emit_const_int(stride, index.type);
+            const TirValue offset = emit_binary(TirOpcode::wrapping_mul, index.value,
+                                                stride_value, index.type);
+            if (offset.id == 0U) {
+                return lower_unsupported(expr);
+            }
+            if (static_cast<ast::AssignOp>(expr.assign_op) != ast::AssignOp::plain) {
+                return lower_unsupported(expr);
+            }
+            const ExprResult rhs = lower_expr_at(*expr.rhs, *binding->type.element);
+            if (rhs.is_void || rhs.value.id == 0U) {
+                return lower_unsupported(expr);
+            }
+            const TirValue stored = materialize_value(rhs);
+            if (stored.id == 0U) {
+                return lower_unsupported(expr);
+            }
+            emit_store_dynamic(binding->value, stored, offset, 0U);
+            ExprResult result{};
+            result.type.kind = sema::TypeKind::unit;
+            return result;
+        }
+        return lower_unsupported(expr);
+    }
     if (expr.lhs->kind == ast::NodeKind::expr_unary &&
         static_cast<ast::UnaryOp>(expr.lhs->unary_op) == ast::UnaryOp::deref
         && expr.lhs->lhs != nullptr) {
@@ -606,11 +691,11 @@ constexpr std::uint64_t integer_bit_width(sema::TypeKind kind) noexcept {
     if (op == ast::AssignOp::plain) {
         const ExprResult rhs = lower_expr_at(*expr.rhs, target_type);
         if (!rhs.is_void && rhs.value.id != 0) {
-            if (target_type.kind == sema::TypeKind::struct_) {
-                // Struct-typed results are cells: copy the contents through
-                // one aggregate load plus one store instead of storing the
-                // RHS cell's address as the target's field bits.
-                const TirValue contents = emit_load(rhs.value, target_type, 0);
+            if (is_aggregate_kind(target_type.kind)) {
+                // Aggregate-typed results carry the place protocol: a cell
+                // RHS loads its contents, a value RHS stores directly — one
+                // aggregate store either way, never the cell's address.
+                const TirValue contents = materialize_value(rhs);
                 if (contents.id != 0U) {
                     emit_store(cell, contents, offset, 0);
                 }

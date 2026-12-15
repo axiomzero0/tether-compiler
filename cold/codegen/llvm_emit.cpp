@@ -84,6 +84,8 @@ constexpr unsigned k_call_args_inline = 8U;
         && instruction.result.type.kind != sema::TypeKind::never;
     llvm::Value* lhs = instruction.lhs.id != 0U ? value_for(instruction.lhs.id) : nullptr;
     llvm::Value* rhs = instruction.rhs.id != 0U ? value_for(instruction.rhs.id) : nullptr;
+    llvm::Value* aux = instruction.aux.id != 0U ? value_for(instruction.aux.id) : nullptr;
+
     llvm::Value* produced = nullptr;
     switch (instruction.opcode) {
     case TirOpcode::const_int: {
@@ -113,6 +115,18 @@ constexpr unsigned k_call_args_inline = 8U;
             llvm::IntegerType::get(context_, k_thirty_two_bit_width),
             static_cast<std::uint64_t>(instruction.const_bits));
         break;
+    case TirOpcode::const_fn_ptr: {
+        // A function-pointer constant names one module function; the
+        // declaration phase populated the table before any body emits.
+        llvm::Function* named = instruction.const_bits < function_table_.size()
+            ? function_table_[instruction.const_bits] : nullptr;
+        if (named == nullptr) {
+            emit_diag(core::DiagId::lower_unsupported_construct);
+            return false;
+        }
+        produced = named;
+        break;
+    }
     case TirOpcode::alloca_stack: {
         llvm::Type* pointee = type_of(instruction.result.type);
         if (pointee == nullptr || !pointee->isSized()) {
@@ -144,6 +158,10 @@ constexpr unsigned k_call_args_inline = 8U;
         if (instruction.const_bits != 0U) {
             address = builder_.CreateConstInBoundsGEP1_64(
                 llvm::Type::getInt8Ty(context_), lhs, instruction.const_bits);
+        } else if (aux != nullptr) {
+            // Dynamic byte offset (array indexing): the bounds trap already
+            // branched before this load.
+            address = builder_.CreateInBoundsGEP(llvm::Type::getInt8Ty(context_), lhs, aux);
         }
         llvm::LoadInst* load = builder_.CreateLoad(result_type != nullptr ? result_type
                                                                           : llvm::Type::getInt8Ty(context_),
@@ -164,6 +182,9 @@ constexpr unsigned k_call_args_inline = 8U;
         if (instruction.const_bits != 0U) {
             address = builder_.CreateConstInBoundsGEP1_64(
                 llvm::Type::getInt8Ty(context_), lhs, instruction.const_bits);
+        } else if (aux != nullptr) {
+            // Dynamic byte offset (array-index assignment).
+            address = builder_.CreateInBoundsGEP(llvm::Type::getInt8Ty(context_), lhs, aux);
         }
         llvm::StoreInst* store = builder_.CreateStore(rhs, address);
         store->setAlignment(llvm::Align(lowerer_.value_alignment(instruction.lhs.type)));
@@ -369,12 +390,33 @@ constexpr unsigned k_call_args_inline = 8U;
         break;
     }
     case TirOpcode::call_indirect: {
-        llvm::FunctionType* callee_type = result_type != nullptr && result_type->isVoidTy()
-            ? llvm::FunctionType::get(llvm::Type::getVoidTy(context_), {}, false)
-            : llvm::FunctionType::get(result_type != nullptr ? result_type
-                                                             : llvm::Type::getInt32Ty(context_),
-                                      {}, false);
-        produced = builder_.CreateCall(callee_type, lhs, {});
+        // Indirect calls build the function type from the LIVE operand
+        // types: the TIR fn-ptr type carries only the return, and the
+        // operands' own lowered types are the parameter types.
+        if (lhs == nullptr) {
+            emit_diag(core::DiagId::lower_unsupported_construct);
+            return false;
+        }
+        llvm::SmallVector<llvm::Value*, k_call_args_inline> operands;
+        llvm::SmallVector<llvm::Type*, k_call_args_inline> parameter_types;
+        for (std::uint32_t arg = 0; arg < instruction.arg_count; ++arg) {
+            llvm::Value* operand = instruction.args != nullptr
+                ? value_for(instruction.args[arg].id) : nullptr;
+            if (operand == nullptr) {
+                emit_diag(core::DiagId::lower_unsupported_construct);
+                return false;
+            }
+            operands.push_back(operand);
+            parameter_types.push_back(operand->getType());
+        }
+        llvm::Type* returned = result_type != nullptr
+            ? result_type : llvm::Type::getVoidTy(context_);
+        if (returned->isVoidTy()) {
+            returned = llvm::Type::getVoidTy(context_);
+        }
+        llvm::FunctionType* callee_type =
+            llvm::FunctionType::get(returned, parameter_types, false);
+        produced = builder_.CreateCall(callee_type, lhs, operands);
         break;
     }
     case TirOpcode::call_extern: {
