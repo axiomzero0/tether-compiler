@@ -20,8 +20,10 @@ fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
 }
 fn main() -> u32 effects { panic } {
     let mut v1: u32 = 0_u32;
-    let br19: &u32 = &v1;
-    print_line(*br19);
+    {
+        let br19: &u32 = &v1;
+        print_line(*br19);
+    }
     let mut v2: u32 = v1;
     if (3_u32 <= v1) {
         print_line(v2);
@@ -43,8 +45,8 @@ fn main() -> u32 effects { panic } {
     v4 = 13_u32 / v1;
     let p6: P = P::Pair(v1, v1);
     let m6: u32 = match p6 {
-        P::Pair(x6, y6) => { x6 + y6 }
         P::Empty => { 41039_u32 }
+    };
     drop(p6);
     print_line(m6);
     for i in 0_u32..2_u32 {

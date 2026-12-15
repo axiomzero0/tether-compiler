@@ -19,8 +19,10 @@ fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
     return (x, y);
 }
 fn main() -> u32 effects { panic } {
-    let br14: &u32 = &v1;
-    print_line(*br14);
+    {
+        let br14: &u32 = &v1;
+        print_line(*br14);
+    }
     if (v1 == 2_u32) {
         print_line(v1);
     } else {

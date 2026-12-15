@@ -64,6 +64,54 @@ auto walk_expr(BorrowState& state, const ast::Expr& expr, WalkMode mode) noexcep
             walk_expr(state, *expr.lhs, kModeMove);
             break;
         }
+        if (expr.unary_op == static_cast<std::uint8_t>(ast::UnaryOp::addr_of)) {
+            // &place / &mut place opens a loan exactly like the borrow()
+            // intrinsic: the reference binding downstream attaches as the
+            // loan's handle, exclusivity conflicts fire at creation, and
+            // the loan releases when the handle's scope discharges.
+            // A mutable borrow additionally requires a mut-declared owner
+            // (TTH-003 7.2).
+            const std::uint32_t slot_id = resolve_slot_of(state, *expr.lhs);
+            if (slot_id != kNoSlot) {
+                const std::uint8_t slot_state = state.sstate[slot_id];
+                if (slot_state == kStUninit || slot_state == kStMaybeUninit) {
+                    emit_borrow_diag(state, core::DiagId::use_uninitialized, expr.range);
+                    break;
+                }
+                if (slot_state == kStMoved || slot_state == kStMaybeMoved || slot_state == kStGone) {
+                    emit_borrow_diag(state, core::DiagId::use_after_move, expr.range);
+                    break;
+                }
+                if (expr.is_mut && !state.slots[slot_id].is_mut) {
+                    emit_borrow_diag(state, core::DiagId::assign_immutable, expr.range);
+                    break;
+                }
+            }
+            const std::uint32_t place = slot_id != kNoSlot
+                ? state.slots[slot_id].root_place : kNoPlace;
+            const std::int32_t loan_id = create_loan(state, expr.range, place,
+                                                     expr.is_mut, -1);
+            if (loan_id >= 0) {
+                state.loans[static_cast<std::size_t>(loan_id)].auto_release = true;
+                remember_pending_loan(state, loan_id);
+            }
+            break;
+        }
+        if (expr.unary_op == static_cast<std::uint8_t>(ast::UnaryOp::deref)) {
+            // *handle reads require the backing loan to still be live;
+            // writes already check through assign_to.
+            const std::uint32_t handle_slot = resolve_slot_of(state, *expr.lhs);
+            if (handle_slot != kNoSlot && state.slots[handle_slot].is_handle) {
+                const std::int32_t loan_id = state.slots[handle_slot].loan;
+                if (loan_id < 0
+                    || state.lstate[static_cast<std::size_t>(loan_id)] != kLnActive) {
+                    emit_borrow_diag(state, core::DiagId::borrow_conflict, expr.range);
+                    break;
+                }
+            }
+            walk_expr(state, *expr.lhs, kModeRead);
+            break;
+        }
         walk_expr(state, *expr.lhs, kModeRead);
         break;
     }

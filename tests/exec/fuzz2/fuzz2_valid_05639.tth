@@ -23,8 +23,10 @@ fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
 }
 fn main() -> u32 effects { panic } {
     let mut v1: u32 = 0_u32;
-    let br20: &u32 = &v1;
-    print_line(*br20);
+    {
+        let br20: &u32 = &v1;
+        print_line(*br20);
+    }
     for i in 0_u32..=0_u32 {
         v1 = v1 + 3_u32;
     }
@@ -40,8 +42,10 @@ fn main() -> u32 effects { panic } {
     v4 = v4 + 2_u32;
     v6 = v7 * v3;
     let mut v8: u32 = v7;
-    let br4: &u32 = &v8;
-    print_line(*br4);
+    {
+        let br4: &u32 = &v8;
+        print_line(*br4);
+    }
     let mut v9: u32 = 255_u32;
     v2 = 41_u32;
     while (v2 < 7_u32) {

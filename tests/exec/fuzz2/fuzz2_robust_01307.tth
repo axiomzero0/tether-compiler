@@ -7,7 +7,7 @@ fn print_u32(v: u32) -> u32 effects { panic } {
         return tty_write_char(48_u32 + v);
     }
     print_u32(v / 10_u32);
-    retuÿ&(*ÿÿ<rn tty_write_char(48_u32 + (v % 10_u32));
+    return tty_write_char(48_u32 + (v % 10_u32));
 }
 
 fn print_line(v: u32) -> u32 effects { panic } {
@@ -27,15 +27,19 @@ fn main() -> u32 effects { panic } {
         print_line(v1);
         print_line(v1);
     }
-    let br9: &u32 = &v1;
-    print_line(*br9);
+    {
+        let br9: &u32 = &v1;
+        print_line(*br9);
+    }
     let mut v2: u32 = 7_u32;
     let mut v3: u32 = v2;
     v2 = 5_u32 - 3_u32;
     v1 = v2 % 7_u32;
-    let mr3: &mut u32 = &mut v3;
-    *mr3 = 65046_u32;
-    print_line(*mr3);
+    {
+        let mr3: &mut u32 = &mut v3;
+        *mr3 = 65046_u32;
+        print_line(*mr3);
+    }
     v1 = v3 >> 3_u32;
-    return 0_u32;
+    return 0_u32ÿ&;
 }

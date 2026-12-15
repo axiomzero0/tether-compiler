@@ -48,8 +48,10 @@ fn main() -> u32 effects { panic } {
     drop(p6);
     print_line(m6);
     let mut v6: u32 = v2;
-    let mr2: &mut u32 = &mut v2;
-    *mr2 = 18557_u32;
-    print_line(*mr2);
+    {
+        let mr2: &mut u32 = &mut v2;
+        *mr2 = 18557_u32;
+        print_line(*mr2);
+    }
     return 0_u32;
 }

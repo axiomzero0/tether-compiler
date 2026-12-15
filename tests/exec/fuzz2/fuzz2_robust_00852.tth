@@ -27,15 +27,17 @@ fn main() -> u32 effects { panic } {
         print_line(v1);
         print_line(v1);
     }
-    let br15: &u32 = &v1;
-    print_line(*br15);
+    {
+        let br15: &u32 = &v1;
+        print_line(*br15);
+    }
     v1 = 28_u32;
     let mut v2: u32 = 1_u32;
     while (v1 < 100_u32) {
         v2 = v2 + 3_u32;
         v1 = v1 + 2_u32;
+        v1 = v1 + 2_u32;
     }
-    v1 = 17_u32;
     v1 = 17_u32;
     while (v1 < 100_u32) {
         v2 = v2 * 2_u32;

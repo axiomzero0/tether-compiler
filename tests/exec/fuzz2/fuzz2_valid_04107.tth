@@ -40,8 +40,10 @@ fn main() -> u32 effects { panic } {
     };
     drop(p9);
     print_line(m9);
-    let br6: &u32 = &v1;
-    print_line(*br6);
+    {
+        let br6: &u32 = &v1;
+        print_line(*br6);
+    }
     if (32_u32 == 1000_u32) {
     } else {
     }

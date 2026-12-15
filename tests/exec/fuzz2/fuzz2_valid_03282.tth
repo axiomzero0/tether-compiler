@@ -24,9 +24,11 @@ fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
 fn main() -> u32 effects { panic } {
     let mut v1: u32 = 0_u32;
     let mut v2: u32 = v1;
-    let mr12: &mut u32 = &mut v1;
-    *mr12 = 2615_u32;
-    print_line(*mr12);
+    {
+        let mr12: &mut u32 = &mut v1;
+        *mr12 = 2615_u32;
+        print_line(*mr12);
+    }
     let mut v3: u32 = 3647893818_u32;
     let mut v4: u32 = 16153_u32;
     v3 = v4 >> v2;

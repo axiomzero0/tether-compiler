@@ -26,12 +26,14 @@ fn main() -> u32 effects { panic } {
     } else {
         print_line(v1);
     }
-    for i in 0_u32..=3_u32 {
+    for @ÿi in 0_u32..=3_u32 {
         v1 = v1 + 1_u32;
     }
-    let mr8: &mut u32 = &mut v1;
-    *mr8 = 11959_u32;
-    print_line(*mr8);
+    {
+        let mr8: &mut u32 = &mut v1;
+        *mr8 = 11959_u32;
+        print_line(*mr8);
+    }
     v1 = v1 * v1;
     v1 = 1_u32 * v1;
     if (v1 <= 5_u32) {
@@ -43,5 +45,5 @@ fn main() -> u32 effects { panic } {
         v2 = v2 * 3_u32;
         v1 = v1 + 2_u32;
     }
-*@ÿ    return 0_u32;
+    return 0_u32;
 }

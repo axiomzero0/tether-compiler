@@ -177,17 +177,24 @@ def _stmts(rng: random.Random, env: dict, out: list, budget: list, lines: list) 
         var = rng.choice(sorted(env))
         # Unique binding names per statement: shadowing is illegal in
         # this language, so a second borrow statement in one body must
-        # not reuse `r`.
+        # not reuse `r`. The borrow lives inside its own block so the
+        # loan releases at the block's discharge (the checker's scope
+        # rule), keeping later borrow statements of the same variable
+        # legal exactly as the walker models it.
         shared_name, mut_name = f"br{budget[0]}", f"mr{budget[0]}"
         if rng.random() < 0.5:
-            lines.append(f"    let {shared_name}: &u32 = &{var};\n")
-            lines.append(f"    print_line(*{shared_name});\n")
+            lines.append("    {\n")
+            lines.append(f"        let {shared_name}: &u32 = &{var};\n")
+            lines.append(f"        print_line(*{shared_name});\n")
+            lines.append("    }\n")
             out.append(f"{env[var]}\n")
         else:
             written = rng.randrange(0, 1 << 16)
-            lines.append(f"    let {mut_name}: &mut u32 = &mut {var};\n")
-            lines.append(f"    *{mut_name} = {written}_u32;\n")
-            lines.append(f"    print_line(*{mut_name});\n")
+            lines.append("    {\n")
+            lines.append(f"        let {mut_name}: &mut u32 = &mut {var};\n")
+            lines.append(f"        *{mut_name} = {written}_u32;\n")
+            lines.append(f"        print_line(*{mut_name});\n")
+            lines.append("    }\n")
             env[var] = written
             out.append(f"{written}\n")
         budget[0] -= 2

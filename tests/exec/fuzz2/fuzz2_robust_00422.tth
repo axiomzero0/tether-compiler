@@ -14,14 +14,16 @@ fn print_line(v: u32) -> u32 effects { panic } {
     print_u32(v);
     return tty_write_char(10_u32);
 }
-    while (v1 > 1_u32) {
+    }
 fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
     return (x, y);
 }
 fn main() -> u32 effects { panic } {
     let mut v1: u32 = 0_u32;
-    let br15: &u32 = &v1;
-    print_line(*br15);
+    {
+        let br15: &u32 = &v1;
+        print_line(*br15);
+    }
     for i in 0_u32..9_u32 {
         v1 = v1 + 3_u32;
     }
@@ -39,9 +41,9 @@ fn main() -> u32 effects { panic } {
         print_line(v1);
     } else {
         print_line(v2);
-    }
-    v1 = 26_u32;
 enum P { Pair(u32, u32), Empty }
+    v1 = 26_u32;
+    while (v1 > 1_u32) {
         v2 = v2 * 3_u32;
         v1 = v1 - 2_u32;
     }

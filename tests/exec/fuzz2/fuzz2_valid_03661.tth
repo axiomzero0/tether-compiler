@@ -29,8 +29,10 @@ fn main() -> u32 effects { panic } {
         v1 = v1 + 5_u32;
         v2 = v2 + 3_u32;
     }
-    let br14: &u32 = &v2;
-    print_line(*br14);
+    {
+        let br14: &u32 = &v2;
+        print_line(*br14);
+    }
     v2 = 13_u32 % v2;
     v1 = v2 - v2;
     if (1000_u32 != v1) {

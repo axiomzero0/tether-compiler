@@ -35,8 +35,10 @@ fn main() -> u32 effects { panic } {
     for i in 0_u32..4_u32 {
         v1 = v1 + 1_u32;
     }
-    let br9: &u32 = &v2;
-    print_line(*br9);
+    {
+        let br9: &u32 = &v2;
+        print_line(*br9);
+    }
     let e7: P = P::Empty;
     let m7: u32 = match e7 {
         P::Pair(x7, y7) => { x7 }

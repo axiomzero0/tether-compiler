@@ -36,8 +36,10 @@ fn main() -> u32 effects { panic } {
         print_line(v1);
     }
     let mut v3: u32 = v1;
-    let br10: &u32 = &v1;
-    print_line(*br10);
+    {
+        let br10: &u32 = &v1;
+        print_line(*br10);
+    }
     let mut v4: u32 = 65536_u32;
     let t7: (u32, u32) = make(255_u32, 255_u32);
     print_line(t7[0_u32] + make(255_u32, 255_u32)[1_u32]);

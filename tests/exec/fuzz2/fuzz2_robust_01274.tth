@@ -17,7 +17,7 @@ fn print_line(v: u32) -> u32 effects { panic } {
 enum P { Pair(u32, u32), Empty }
 fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
     return (x, y);
-    let mr2: &mut u32 = &mut v2;
+    {
 fn main() -> u32 effects { panic } {
     let mut v1: u32 = 0_u32;
     let mut v2: u32 = 0_u32;
@@ -36,7 +36,9 @@ fn main() -> u32 effects { panic } {
     v2 = v1 / 100_u32;
     v2 = 59083_u32 - 13_u32;
 }
-    *mr2 = 59192_u32;
-    print_line(*mr2);
+        let mr2: &mut u32 = &mut v2;
+        *mr2 = 59192_u32;
+        print_line(*mr2);
+    }
     return 0_u32;
 }

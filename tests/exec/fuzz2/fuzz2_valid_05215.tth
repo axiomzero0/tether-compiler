@@ -26,9 +26,11 @@ fn main() -> u32 effects { panic } {
     let mut v2: u32 = v1;
     let mut v3: u32 = v2;
     v1 = 3_u32 << v1;
-    let mr14: &mut u32 = &mut v3;
-    *mr14 = 52185_u32;
-    print_line(*mr14);
+    {
+        let mr14: &mut u32 = &mut v3;
+        *mr14 = 52185_u32;
+        print_line(*mr14);
+    }
     v1 = 3_u32 * 5_u32;
     let mut v4: u32 = v3;
     let p10: P = P::Pair(v4, v1);

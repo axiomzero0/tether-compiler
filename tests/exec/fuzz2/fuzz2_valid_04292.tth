@@ -30,8 +30,10 @@ fn main() -> u32 effects { panic } {
     };
     drop(e13);
     print_line(m13);
-    let br11: &u32 = &v1;
-    print_line(*br11);
+    {
+        let br11: &u32 = &v1;
+        print_line(*br11);
+    }
     if (65536_u32 < 61834_u32) {
         print_line(v1);
         print_line(v1);

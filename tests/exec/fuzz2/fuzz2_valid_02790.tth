@@ -30,9 +30,11 @@ fn main() -> u32 effects { panic } {
     } else {
         print_line(v1);
     }
-    let mr15: &mut u32 = &mut v1;
-    *mr15 = 21777_u32;
-    print_line(*mr15);
+    {
+        let mr15: &mut u32 = &mut v1;
+        *mr15 = 21777_u32;
+        print_line(*mr15);
+    }
     let e13: P = P::Empty;
     let m13: u32 = match e13 {
         P::Pair(x13, y13) => { x13 }

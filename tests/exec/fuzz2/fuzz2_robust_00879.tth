@@ -26,13 +26,17 @@ fn main() -> u32 effects { panic } {
     } else {
         print_line(v1);
     }
-    let br15: &u32 = &v1;
-    print_line(*br15);
-    let mr13: &mut u32 = &mut v2;
-    *mr13 = 44743_u32;
-    print_line(*mr13);
+    {
+        let br15: &u32 = &v1;
+        print_line(*br15);
+    }
+    {
+        let mr13: &mut u32 = &mut v2;
+    let m8: u32 = match e8 {
+        print_line(*mr13);
+    }
     if (v2 != v2) {
-    drop(e8);
+        print_line(v1);
         print_line(v2);
     } else {
         print_line(v2);
@@ -40,11 +44,11 @@ fn main() -> u32 effects { panic } {
     }
     v2 = v2 * 26595_u32;
     let e8: P = P::Empty;
-    let m8: u32 = match e8 {
+        *mr13 = 44743_u32;
         P::Pair(x8, y8) => { x8 }
         P::Empty => { 47208_u32 }
     };
-        print_line(v1);
+    drop(e8);
     print_line(m8);
     v2 = 7_u32 + v2;
     if (v2 == 1000_u32) {

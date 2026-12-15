@@ -27,14 +27,18 @@ fn main() -> u32 effects { panic } {
         print_line(v1);
     }
     v1 = v1 + v1;
-    let br16: &u32 = &v1;
-    print_line(*br16);
-    let br14: &u32 = &v1;
-    print_line(*br14);
-    if (v1 < v1) {
+    {
+        let br16: &u32 = &v1;
+        print_line(*br16);
+    }
+    {
+        let br14: &u32 = &v1;
+        print_line(*br14);
+    }
         print_line(v1);
         print_line(v1);
     } else {
+        print_line(v1);
     }
     v1 = v1 >> v1;
     v1 = 12_u32;

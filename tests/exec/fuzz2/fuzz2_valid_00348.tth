@@ -41,8 +41,10 @@ fn main() -> u32 effects { panic } {
     };
     drop(e11);
     print_line(m11);
-    let br9: &u32 = &v1;
-    print_line(*br9);
+    {
+        let br9: &u32 = &v1;
+        print_line(*br9);
+    }
     for i in 0_u32..=0_u32 {
         v2 = v2 + 2_u32;
     }

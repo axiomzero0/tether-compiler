@@ -33,8 +33,10 @@ fn main() -> u32 effects { panic } {
     }
     v1 = v1 << 13_u32;
     v1 = v1 << 13_u32;
-    let br3: &u32 = &v2;
-    print_line(*br3);
+    {
+        let br3: &u32 = &v2;
+        print_line(*br3);
+    }
     if (v1 >= 10_u32) {
     } else {
     }

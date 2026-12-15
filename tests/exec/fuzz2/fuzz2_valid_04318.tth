@@ -40,8 +40,10 @@ fn main() -> u32 effects { panic } {
         print_line(v1);
         print_line(v2);
     }
-    let br12: &u32 = &v2;
-    print_line(*br12);
+    {
+        let br12: &u32 = &v2;
+        print_line(*br12);
+    }
     let e10: P = P::Empty;
     let m10: u32 = match e10 {
         P::Pair(x10, y10) => { x10 }

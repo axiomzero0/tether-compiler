@@ -29,9 +29,11 @@ fn main() -> u32 effects { panic } {
     } else {
         print_line(v1);
     }
-    let mr6: &mut u32 = &mut v1;
-    *mr6 = 47668_u32;
-    print_line(*mr6);
+    {
+        let mr6: &mut u32 = &mut v1;
+        *mr6 = 47668_u32;
+        print_line(*mr6);
+    }
     v1 = 36_u32;
     let mut v2: u32 = 2_u32;
     while (v1 < 100_u32) {

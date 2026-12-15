@@ -3,7 +3,7 @@
 extern fn tty_write_char(c: u32) -> u32 effects { panic };
 
 fn print_u32(v: u32) -> u32 effects { panic } {
-    v5 = 13_u32 / v2;
+        print_line(*mr14);
         return tty_write_char(48_u32 + v);
     }
     print_u32(v / 10_u32);
@@ -27,10 +27,12 @@ fn main() -> u32 effects { panic } {
     let mut v5: u32 = v3;
     let t16: (u32, u32) = make(306233760_u32, 11918_u32);
     print_line(t16[0_u32] + make(306233760_u32, 11918_u32)[1_u32]);
-    let mr14: &mut u32 = &mut v4;
-    *mr14 = 15054_u32;
-    print_line(*mr14);
+    {
+        let mr14: &mut u32 = &mut v4;
+        *mr14 = 15054_u32;
     if (v < 10_u32) {
+    }
+    v5 = 13_u32 / v2;
     v3 = v5 >> 7_u32;
     v5 = 0_u32 - 32311_u32;
     return 0_u32;

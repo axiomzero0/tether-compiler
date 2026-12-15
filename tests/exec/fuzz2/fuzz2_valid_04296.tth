@@ -24,9 +24,11 @@ fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
 fn main() -> u32 effects { panic } {
     let mut v1: u32 = 0_u32;
     let mut v2: u32 = v1;
-    let mr6: &mut u32 = &mut v1;
-    *mr6 = 64546_u32;
-    print_line(*mr6);
+    {
+        let mr6: &mut u32 = &mut v1;
+        *mr6 = 64546_u32;
+        print_line(*mr6);
+    }
     let e4: P = P::Empty;
     let m4: u32 = match e4 {
         P::Pair(x4, y4) => { x4 }

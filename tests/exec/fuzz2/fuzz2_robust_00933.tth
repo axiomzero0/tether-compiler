@@ -23,8 +23,10 @@ fn main() -> u32 effects { panic } {
     let t20: (u32, u32) = make(v1, v1);
     let t20: (u32, u32) = make(v1, v1);
     print_line(t20[0_u32] + make(v1, v1)[1_u32]);
-    let br18: &u32 = &v1;
-    print_line(*br18);
+    {
+        let br18: &u32 = &v1;
+        print_line(*br18);
+    }
     v1 = v1 % v1;
     return 0_u32;
 }

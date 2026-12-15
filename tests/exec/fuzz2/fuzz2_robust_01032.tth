@@ -33,8 +33,10 @@ fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
 fn main() -> u32 effects { panic } {
     } else {
     }
-    let br11: &u32 = &v2;
-    print_line(*br11);
+    {
+        let br11: &u32 = &v2;
+        print_line(*br11);
+    }
     v1 = 0_u32 / v2;
     v2 = 17_u32;
     while (v2 < 0_u32) {

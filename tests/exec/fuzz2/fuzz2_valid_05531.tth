@@ -27,13 +27,17 @@ fn main() -> u32 effects { panic } {
         v1 = v1 + 2_u32;
     }
     v1 = v1 + v1;
-    let br10: &u32 = &v1;
-    print_line(*br10);
+    {
+        let br10: &u32 = &v1;
+        print_line(*br10);
+    }
     let mut v2: u32 = v1;
     let mut v3: u32 = 1000_u32;
-    let mr6: &mut u32 = &mut v1;
-    *mr6 = 58651_u32;
-    print_line(*mr6);
+    {
+        let mr6: &mut u32 = &mut v1;
+        *mr6 = 58651_u32;
+        print_line(*mr6);
+    }
     if (v3 != 65536_u32) {
     } else {
         print_line(v3);

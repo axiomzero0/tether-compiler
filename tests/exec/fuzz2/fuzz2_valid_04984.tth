@@ -46,8 +46,10 @@ fn main() -> u32 effects { panic } {
         print_line(v4);
     } else {
     }
-    let br4: &u32 = &v3;
-    print_line(*br4);
+    {
+        let br4: &u32 = &v3;
+        print_line(*br4);
+    }
     if (v2 == v1) {
         print_line(v1);
     } else {

@@ -13,6 +13,7 @@
 #include "tether/sema/borrow_internal.hpp"
 #include "tether/sema/names.hpp"
 
+
 #include <vector>
 
 namespace tether::sema {
@@ -463,6 +464,21 @@ auto discharge_scope(BorrowState& state, std::size_t frame_index) noexcept -> vo
             walk_expr(state, *action.action, kModeRead);
         }
     }
+    // Reference handles release their loans at scope exit: the sugar
+    // surface has no end_borrow, so the loan ends with the handle's
+    // frame (TTH-004 loan end by region).
+    for (std::size_t index = 0U; index < frame.size(); index += 1U) {
+        const std::uint32_t slot_id = frame[index];
+        if (slot_id >= state.slots.size()) {
+            continue;
+        }
+        const std::int32_t loan_id = state.slots[slot_id].loan;
+        if (state.slots[slot_id].is_handle && loan_id >= 0
+            && state.lstate[static_cast<std::size_t>(loan_id)] == kLnActive
+            && state.loans[static_cast<std::size_t>(loan_id)].auto_release) {
+            state.lstate[static_cast<std::size_t>(loan_id)] = kLnEnded;
+        }
+    }
     // Destruction obligations: a non-copy owned binding still initialized at scope
     // exit was never transferred, destroyed, or deferred.
     for (std::size_t index = 0; index < frame.size(); index += 1U) {
@@ -594,6 +610,12 @@ auto walk_stmt(BorrowState& state, const ast::Node& statement) noexcept -> void 
 // CEP:COST: O(1).
 // CEP:EVIDENCE: handle binding cases.
 auto initializer_is_borrow(const ast::Expr& initializer) noexcept -> bool {
+    // The reference sugar (&x / &mut x) is a borrow initializer exactly
+    // like the intrinsic calls.
+    if (initializer.kind == ast::NodeKind::expr_unary
+        && initializer.unary_op == static_cast<std::uint8_t>(ast::UnaryOp::addr_of)) {
+        return true;
+    }
     if (initializer.kind != ast::NodeKind::expr_call || initializer.callee == nullptr) {
         return false;
     }

@@ -40,8 +40,10 @@ fn main() -> u32 effects { panic } {
     for i in 0_u32..=7_u32 {
         v1 = v1 + 3_u32;
     }
-    let br7: &u32 = &v1;
-    print_line(*br7);
+    {
+        let br7: &u32 = &v1;
+        print_line(*br7);
+    }
     v1 = 14_u32;
     while (v1 > 1_u32) {
         v2 = v2 * 2_u32;

@@ -35,8 +35,10 @@ fn main() -> u32 effects { panic } {
     } else {
         print_line(v1);
     }
-    let br9: &u32 = &v1;
-    print_line(*br9);
+    {
+        let br9: &u32 = &v1;
+        print_line(*br9);
+    }
     v1 = 1_u32 - 65536_u32;
     return 0_u32;
 }

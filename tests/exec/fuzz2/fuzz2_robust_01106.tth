@@ -34,8 +34,10 @@ fn main() -> u32 effects { panic } {
         v1 = v1 * 3_u32;
         v2 = v2 + 2_u32;
     }
-    let br10: &u32 = &v2;
-    print_line(*br10);
+    {
+        let br10: &u32 = &v2;
+        print_line(*br10);
+    }
     let mut v3: u32 = v1;
     for i in 0_u32..2_u32 {
         v3 = v3 + 2_u32;
@@ -48,4 +50,9 @@ fn main() -> u32 effects { panic } {
     };
     drop(p4);
     print_line(m4);
-    if (v3 == v
+    if (v3 == v2) {
+        print_line(v1);
+    } else {
+        print_line(v2);
+    }
+    

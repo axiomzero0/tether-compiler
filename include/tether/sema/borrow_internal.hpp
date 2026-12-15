@@ -94,6 +94,10 @@ struct Loan {
     bool exclusive = false;
     std::int32_t parent = -1;
     std::uint32_t origin_frame = 0;
+    // Sugar loans (&x / &mut x) release when their handle's scope
+    // discharges; intrinsic borrow() loans keep the explicit end_borrow
+    // contract (TTH-004) and never auto-release.
+    bool auto_release = false;
 };
 
 struct StructEntry {

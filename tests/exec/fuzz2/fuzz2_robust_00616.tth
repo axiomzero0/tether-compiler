@@ -26,16 +26,18 @@ fn main() -> u32 effects { panic } {
         v2 = v2 + 2_u32;
         v1 = v1 - 2_u32;
     }
-    let mr16: &mut u32 = &mut v2;
-    *mr16 = 59323_u32;
-    print_line(*mr16);
+    {
+        let mr16: &mut u32 = &mut v2;
+        *mr16 = 59323_u32;
+        print_line(*mr16);
+    }
     v2 = 19_u32;
     while (v2 > 1_u32) {
         v1 = v1 * 3_u32;
         v2 = v2 - 3_u32;
     }
+    }
     let mut v3: u32 = 3_u32;
-    let mut v4: u32 = 1_u32;
     let mut v4: u32 = 1_u32;
     let mut v5: u32 = v2;
     if (3_u32 <= v2) {

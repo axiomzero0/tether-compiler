@@ -23,9 +23,11 @@ fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
 }
 fn main() -> u32 effects { panic } {
     let mut v1: u32 = 0_u32;
-    let mr7: &mut u32 = &mut v1;
-    *mr7 = 45989_u32;
-    print_line(*mr7);
+    {
+        let mr7: &mut u32 = &mut v1;
+        *mr7 = 45989_u32;
+        print_line(*mr7);
+    }
     if (v1 > v1) {
         print_line(v1);
     } else {

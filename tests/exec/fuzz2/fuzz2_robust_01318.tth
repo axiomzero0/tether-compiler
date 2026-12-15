@@ -1,7 +1,7 @@
 // name: fuzz2_robust_01318
 // mode: robust
 extern fn tty_write_char(c: u32) -> u32 effects { panic };
-        print_line(v2);
+        print_line(v3);
 fn print_u32(v: u32) -> u32 effects { panic } {
     if (v < 10_u32) {
         return tty_write_char(48_u32 + v);
@@ -20,8 +20,10 @@ fn make(x: u32, y: u32) -> (u32, u32) effects { panic } {
 }
 fn main() -> u32 effects { panic } {
     let mut v1: u32 = 0_u32;
-    let br20: &u32 = &v1;
-    print_line(*br20);
+    {
+        let br20: &u32 = &v1;
+        print_line(*br20);
+    }
     v1 = 2590103279_u32 / 1_u32;
     let mut v2: u32 = v1;
     for i in 0_u32..=0_u32 {
@@ -34,9 +36,9 @@ fn main() -> u32 effects { panic } {
     }
     if (10_u32 >= 1000_u32) {
         print_line(v3);
-        print_line(v3);
-    } else {
 
+    } else {
+        print_line(v2);
     }
     let mut v4: u32 = v2;
     v1 = 100_u32 + v3;

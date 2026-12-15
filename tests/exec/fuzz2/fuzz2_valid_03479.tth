@@ -63,8 +63,10 @@ fn main() -> u32 effects { panic } {
     };
     drop(e6);
     print_line(m6);
-    let br4: &u32 = &v1;
-    print_line(*br4);
+    {
+        let br4: &u32 = &v1;
+        print_line(*br4);
+    }
     v1 = v2 >> 0_u32;
     let mut v5: u32 = v4;
     return 0_u32;
